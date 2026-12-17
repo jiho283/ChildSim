@@ -7,8 +7,8 @@ capitals and punctuation for every line of an item, real and simulated alike, in
 candidates are punctuated in the same call, next to the same context. The words may not change -- each restored line must
 normalize back to its input (build_items.norm), or the line gets a fixed minimal touch (capital, I, full stop -- plain())
 and is counted. Tasks 4 and 5 are simulator text on both sides and are shown as generated.
-The prompt also asks for a Korean line per input line; it is discarded, and kept in the prompt only because the study's
-items were punctuated with this exact prompt.
+The study's items were punctuated with this prompt plus one more output field per line, which was discarded; the
+punctuation instructions (en) are unchanged, and the cache below is keyed by the input lines, so cached items come out the same.
 
   GEMINI_ROUTE=gateway python scripts/human_eval/polish_items.py   -> rewrites data/human_eval/items.json in place
                                                                     (cache data/human_eval/polish_cache.json)
@@ -28,19 +28,15 @@ from build_items import norm  # noqa: E402
 
 HE = ROOT / "data/human_eval"
 SYS = ("You prepare transcribed conversations between young children and adults for a reading study. Every line arrives in "
-       "lowercase with no punctuation. For each numbered line return two things.\n"
+       "lowercase with no punctuation. For each numbered line return it with capitalization and punctuation restored.\n"
        "en: the SAME words in the SAME order, only with capitalization (sentence starts, I, names, places, holidays) and "
        "punctuation (. , ? !) added as a careful transcriber would, judging questions and sentence breaks from the "
        "conversation. Never add, drop, change, merge or reorder a word, never fix grammar, keep apostrophes as given.\n"
-       "ko: a literal translation into spoken Korean, read in context: use the conversation to get who is speaking to whom and "
-       "what 'this', 'it', 'that one' refer to, and use plain banmal (adult to child and child to adult alike). Keep the speech "
-       "exactly as incomplete, ungrammatical, repetitive or odd as the English (false starts, missing or wrong words, fillers "
-       "um/uh -> 음/어, made-up words kept as sound); never smooth it, never add explanations; keep names as they are.\n"
        "Lines marked 'Reply A' and 'Reply B' are two alternative next turns for the same moment: treat each on its own, "
        "against the conversation before them, the same way. Lines marked 'Child A' and 'Child B' come from two different "
        "children (answering the same question, or each in their own conversation); if they already have punctuation, return "
        "them unchanged in en.\n"
-       'Reply with JSON only: {"lines": [{"en": "...", "ko": "..."}, ...]} -- one entry per input line, same order.')
+       'Reply with JSON only: {"lines": [{"en": "..."}, ...]} -- one entry per input line, same order.')
 def segments(it, task):
     """[(label, list-of-lines, setter)] in display order (tasks 1-2)."""
     segs = []
@@ -75,7 +71,7 @@ def polish(be, it, task, cache):
             o = be.complete(SYS, [{"role": "user", "content": doc}], max_tokens=8000)
             arr = json.loads(re.search(r"\{.*\}", o, re.S).group(0))["lines"]
             if len(arr) == len(flat):
-                out = [{"en": str(a.get("en", "")), "ko": str(a.get("ko", ""))} for a in arr]
+                out = [{"en": str(a.get("en", ""))} for a in arr]
                 if all(words(a["en"]) == words(ln) for a, (_, ln) in zip(out, flat)):
                     break
         except Exception:  # noqa: BLE001
