@@ -11,12 +11,10 @@ from pathlib import Path
 
 S = Path("data/generated/eng/saxe")
 F = S / "_frozen_1113"
-F.mkdir(exist_ok=True)
+F.mkdir(parents=True, exist_ok=True)
 (F / "pre1110").mkdir(exist_ok=True)
-(F / "early1110").mkdir(exist_ok=True)
-ALIASES = {"pre1110/HF0_s0": "HF_27b_at4nokl_s0", "pre1110/BALT_s0": "BALT_27b_at4own", "pre1110/BALT_s2": "BALT_27b_at4nokl_s2own",
-           "early1110/HF_27b_base_age": "HF_27b_base_age", "early1110/HF_27b_base_ability": "HF_27b_base_ability",
-           "early1110/HF_27b_at4nokl_s0_ability": "HF_27b_at4nokl_s0_ability"}
+# the names under which the table scripts read three of the arms
+ALIASES = {"pre1110/HF0_s0": "HF_27b_at4nokl_s0", "pre1110/BALT_s0": "BALT_27b_at4own", "pre1110/BALT_s2": "BALT_27b_at4nokl_s2own"}
 links = {d.name: d.name for d in S.iterdir() if d.is_dir() and not d.name.startswith(("_", "steer_parts"))}
 links.update(ALIASES)
 rows = ["sha256\tlink\ttarget"]

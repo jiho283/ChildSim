@@ -9,11 +9,8 @@ SCRIPTS (verbatim experimenter narration + questions, with the question ids used
 children aged 3-12 (68 autistic; Booklet 1 = 258 children 5-12, Booklet 2 = 127 children 3-12),
 binary accuracy on every item, and verbatim transcriptions of free responses.
 
-Why this battery matters here: it is the first item set in the repo where the ITEMS and the
-CHILD PASS RATES come from the same administration on the same wording, across the whole age
-range we simulate (3-12), with FREE-RESPONSE child transcripts. Our own templated P1-P7 battery
-has no child norms (its E[p,b] are author estimates -> "estimated ToM bin" was retired
-2026-09-22), and W&L gives five items. This gives 106.
+The items and the children's pass rates come from the same administration with the same wording,
+across ages 3-12, with the children's free responses transcribed.
 
 TEXT ADAPTATION (recorded per step; see `_meta.adaptation`). The original is a picture booklet
 with movable pieces, told from memory. A text-only child cannot see or move anything, so:
@@ -46,7 +43,7 @@ import datetime as dt
 import json
 import re
 import statistics
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -912,7 +909,7 @@ def booklet2() -> dict:
 # belief). They fail: no reason / "I don't know", a reason unrelated to the story, desire-only
 # where a belief or past event is the point ("because she wants it"), or the opposite mental
 # state. These overrides encode that practice; the scorer prefixes the same policy to every
-# explanation judgement. Re-validated after the change (see docs/experiments/2026-09-27_saxe_booklet.md).
+# explanation judgement (re-validated after the change: saxe_booklet_score.py --validate-judge).
 RUBRIC_OVERRIDES = {
     "ToMB1_EXPL_05": "PASS if the reason points to what Ryan can see or attend to: it's in front of him / he's looking at or facing it / he's next to it / he's pointing at it / he just walked in and that's the one he sees / he can't see the one behind him. FAIL for reasons unrelated to his view ('because he likes airplanes', 'because it's big') or 'I don't know'.",
     "ToMB1_EXPL_07": "PASS if the reason refers to Madison's belief OR her own past action: she thinks it's there / she put it there / she left it there / it was there before / that's where it was first / she doesn't know it moved. FAIL for desire-only ('she wants it'), reality-only-without-history ('because it's there now'), unrelated reasons, or 'I don't know'.",

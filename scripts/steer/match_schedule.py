@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Matched both-phase schedule: per age, the both-phase strength whose calibration false-belief rate equals the
-rate the trace-only schedule reaches (linear between grid points). The ToM test is not used.
+trace-only schedule's calibration rate (its fb_pass: the rate at the grid point where its curve crossed the target),
+linear between grid points. The ToM test is not used.
 
   python scripts/steer/match_schedule.py --both 27b_at4nokl_s2own --trace 27b_at4nokl_s2ownT --out 27b_at4nokl_s2ownM
   -> data/steer/schedule_lc27b_at4nokl_s2ownMP_wl78.json
@@ -17,8 +18,7 @@ cur = json.load(open(f"data/steer/calib_lc{a.both}P_L24.json"))
 ts = json.load(open(f"data/steer/schedule_lc{a.trace}P_wl78.json"))
 out = json.load(open(f"data/steer/schedule_lc{a.both}P_wl78.json"))
 for b in ("4", "5-6"):
-    t = ts["schedule"][b]
-    goal = t.get("fb_at_alpha", t["target"] if "interpolated" in t else t["fb_pass"])
+    goal = ts["schedule"][b]["fb_pass"]
     pts = sorted((float(x.split("|")[0]), v["fb"]["belief"]) for x, v in cur.items() if x.split("|")[1] == b)
     al = None
     for (a0, f0), (a1, f1) in zip(pts, pts[1:]):

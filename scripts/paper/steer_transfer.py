@@ -34,7 +34,7 @@ def f2(x):
 
 
 def main():
-    meta, _ = RB.battery_meta()
+    meta = RB.battery_meta()
     kids = RB.load_kids(meta)
     ref = RB.load_model(REF, meta)
     J = {}

@@ -9,7 +9,7 @@ api_talk(){ # BACKEND MODEL STRATEGY DIR
         --replay-contexts data/seeds/replay_contexts_v2test.json --out $E/$2/$4/replay_$b.jsonl; done; }
 api_tom(){ # BACKEND MODEL STRATEGY ARM REPS
   python scripts/saxe_booklet_run.py --backend $1 --model $2 --model-label $4 --strategy $3 --bins 4 5-6 7-8 9-10 --reps $5 \
-      --seed 0 --option-order balanced --concurrency 6 --out-dir $S/$4; score $4; }
+      --seed 0 --concurrency 6 --out-dir $S/$4; score $4; }
 # age prompt = strategy baseline (folder baseline_scene); ability prompt = strategy teacher
 for m in "gemini gemini-3.8-flash" "gpt gpt-5.6-luna" "gpt gpt-6.1-terra" "gpt gpt-6.1-sol" "gemini gemini-4-argon"; do
   set -- $m; api_talk $1 $2 baseline baseline_scene; api_talk $1 $2 teacher teacher; done

@@ -1,35 +1,31 @@
 #!/usr/bin/env python3
-"""Age-graded AT4 episodes: the 900 rehearsal + coverage episodes AT4 trains on (episode_data.py), with the SAME stories and
-correct answers, but each question answered the way a child OF THAT AGE answers -- plus varied wrong reasons.
+"""Training to fail by age (paper Appendix G): the 900 ToM episodes the child-style model trains on (episode_data.py, all
+answers correct), with the SAME stories and correct answers, but each question answered the way a child OF THAT AGE answers.
 
-Why: on Saxe the AG episode set caps unsteered competence at ~.72 at 7-10 even when every answer is correct (AC), while the
-AT4 episode set reaches .84; the age-graded answers themselves gave the selectivity steering lacked (4-year-old FB down,
-TB / controls kept). This puts the gradient on the episode set that already carries the level.
-
-  annotate  Gemini, one call per episode: for every question, the construct code (agegraded_episodes codes; the AT4 `kind`
-            labels are free text, 300+ spellings), the child-typical WRONG answer for graded codes, and for every "why?"
+  annotate  Gemini, one call per episode: for every question, the construct code (agegraded_episodes codes; the episodes'
+            own `kind` labels are free text), the child-typical WRONG answer for graded codes, and for every "why?"
             follow-up of a graded question a wrong reason in up to five KINDS (below). Stories and correct answers untouched.
-            -> data/steer/agegraded/at4_episodes.json  (agegraded_episodes format, ids at4_<id>)
+            -> data/steer/agegraded/at4_episodes.json  (ids at4_<id>)
   assemble  agegraded_episodes.assemble (one latent ability per child, literature rates) + the wrong reason drawn by kind:
-            --reasons diverse (age-weighted mix) | reality (always the reality reason = what every earlier arm trained on)
+            --reasons diverse (age-weighted mix) | reality (always the reality reason); --all-correct = every answer
+            correct at every age; --targets replaces rate cells (data/steer/targets_wl_78.json); --base X --redraw 7-8
+            keeps X's records for the other ages -> data/steer/agegraded/<--assembled>
 
-Wrong-reason kinds. Every earlier arm's wrong reason was the reality one ("because that's where it is"), and its failed
-explanations carry almost no mental-state language, whereas children who fail a belief question often still talk about
-minds -- they explain a mistaken action by what the character wants, or attribute knowledge the character lacks
-(Bartsch & Wellman 1989; Wimmer & Mayringer 1998; Wellman 1990). Kinds:
+Wrong-reason kinds. Children who fail a belief question often still talk about minds -- they explain a mistaken action by
+what the character wants, or attribute knowledge the character lacks (Bartsch & Wellman 1989; Wimmer & Mayringer 1998;
+Wellman 1990). Kinds:
   R reality      what is really the case ("because the ball is in the box")
   D desire       what the character wants / likes ("because she wants her ball")
   M wrong mind   mental-state words, wrong content: knowledge or belief the character does not have ("because she knows it's in the box")
   P own view     the child's own perspective ("because I saw him move it")
   O other        a story detail that does not explain the answer ("because she was playing outside")
 The age weights are an AUTHOR ASSUMPTION (the cited work gives the kinds and that mental-state explanations grow with age,
-not shares); the Saxe children's error transcripts are never used.
+not shares); the ToM test's items and children's answers are never used.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import random
 import re
 import sys
 from collections import Counter, defaultdict
@@ -37,7 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in ("scripts", "scripts/train", "scripts/steer"):
+for p in ("scripts", "scripts/train"):
     sys.path.insert(0, str(ROOT / p))
 import agegraded_episodes as AG  # noqa: E402
 
@@ -81,8 +77,6 @@ def cmd_annotate(a):
     from generate import build_backend
     be, _ = build_backend("gemini", temperature=0.7)
     eps = load_at4()
-    if a.limit:
-        eps = random.Random(0).sample(eps, a.limit)
     labels = "\n".join(f"  {c}: {AG.LABELS[c]}" for c in AG.GRADED + AG.ALWAYS)
 
     def one(e):
@@ -138,7 +132,10 @@ def cmd_assemble(a):
         AG.TARGET_OVERRIDE.update(json.loads(Path(a.targets).read_text())["override"])
         print(f"[at4-assemble] target override from {a.targets}: {AG.TARGET_OVERRIDE}")
     eps = json.loads((OUT / a.episodes).read_text())
-    res = AG.assemble(eps, a.seed, a.all_correct, reasons=a.reasons, reason_w=REASON_W, strat=not a.iid, mono=a.mono)
+    res = AG.assemble(eps, a.seed, a.all_correct, reasons=a.reasons, reason_w=REASON_W, strat=not a.iid)
+    if a.base:      # keep every record of an earlier assembly except the --redraw ages (a new draw shifts the random
+        base = json.loads((OUT / a.base).read_text())     # stream, so it would otherwise change the other ages too)
+        res = [r if r["age_bin"] in a.redraw else b for b, r in zip(base, res)]
     (OUT / a.assembled).write_text(json.dumps(res, ensure_ascii=False, indent=1))
     AG.report(res)
     c = defaultdict(Counter)
@@ -152,16 +149,17 @@ def cmd_assemble(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["annotate", "assemble"])
-    ap.add_argument("--limit", type=int, default=0, help="annotate: a random subset (pilot)")
     ap.add_argument("--out", default="at4_episodes.json")
     ap.add_argument("--episodes", default="at4_episodes.json")
     ap.add_argument("--assembled", default="at4_assembled.json")
     ap.add_argument("--reasons", choices=["diverse", "reality"], default="diverse")
     ap.add_argument("--all-correct", action="store_true")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--mono", action="store_true", help="assemble: one child rank per story shared by its four ages (no age inversions)")
-    ap.add_argument("--iid", action="store_true", help="assemble: i.i.d. abilities (default: stratified over episodes)")
     ap.add_argument("--targets", default=None, help="assemble: JSON whose 'override' {construct: {bin: rate}} replaces those W&L cells")
+    ap.add_argument("--iid", action="store_true", help="assemble: i.i.d. abilities (default: stratified over episodes)")
+    ap.add_argument("--base", default=None, help="assemble: earlier assembly (under data/steer/agegraded) whose records are kept "
+                                                  "for every age not in --redraw")
+    ap.add_argument("--redraw", nargs="+", default=["7-8"], help="assemble --base: ages taken from this draw")
     a = ap.parse_args()
     {"annotate": cmd_annotate, "assemble": cmd_assemble}[a.cmd](a)
 

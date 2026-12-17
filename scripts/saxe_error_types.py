@@ -1,25 +1,24 @@
 """What KIND of wrong answer? Error-type composition of failed Saxe T0 explanations, children vs simulators.
 
-The Saxe comparison so far scores pass/fail and one error-shape statistic (share of failed explanations with
-mental-state words). Children who fail do not fail at random: a 4-year-old explains a false-belief search by where
-the object REALLY is, or by what the character WANTS. This script labels every FAILED T0 explanation -- the 540
-children's transcripts the coders scored 0, and each simulator's answers our judge scored 0 -- into one of eight
-error types fixed in ERROR_TYPES below (written before any model answer was labelled), with the same judge prompt for
-both, and compares the composition per age bin (total variation distance, bootstrap CI over answers).
+Children who fail do not fail at random: a 4-year-old explains a false-belief search by where the object REALLY is,
+or by what the character WANTS. This script labels every FAILED T0 explanation -- the 540 children's transcripts the
+coders scored 0, and each simulator's answers our judge scored 0 -- into one of eight error types fixed in ERROR_TYPES
+below, with the same judge prompt for both, and compares the composition per age bin (total variation distance,
+bootstrap CI over answers). The simulator arms come from ARMS, which the calling script sets
+(scripts/paper/review_error_types_1115.py).
 
 Labels are cached per (qid, answer text, judge) in data/generated/eng/paper/error_type_cache_<judge>.jsonl.
-`--judge gpt --children-only` gives the second rater for an agreement check on the children's answers.
+`--judge gpt --children-only` gives the second rater for an agreement check on the children's answers (it needs the
+gemini labels of the same answers in the cache).
 `--cache-only` never calls the judge (uncached answers are left unlabelled); `--out-dir` redirects the outputs.
 
-SIZE-MATCHED NULL (2026-10-29). TVD between two finite samples is biased upward, and the bias grows as n
-shrinks: an arm that samples the children's OWN composition reads ~0.30 at n=10 and ~0.09 at n=200. Many arm
-cells hold 1-20 failed answers (an arm that rarely fails has few to label), so the raw TVD made rarely-failing
-arms look less child-like. Each arm cell now also carries the TVD expected by chance at its n -- draws of n
-labels from the children's composition in that bin, Monte Carlo with a fixed seed (`tvd_null`) -- and reports
-`tvd_excess` = observed - null mean and `tvd_above_null95` (observed > the null's 95th percentile); cells with
-n < 10 are flagged `small_n`. The null holds the children's composition fixed (it does not add the children's
-own sampling noise), so it is the floor an arm of that n cannot get under, not a two-sample test. The raw
-`tvd_vs_children` / `tvd_ci` are unchanged.
+SIZE-MATCHED NULL. TVD between two finite samples is biased upward, and the bias grows as n shrinks: an arm that
+samples the children's OWN composition reads ~0.30 at n=10 and ~0.09 at n=200. Many arm cells hold 1-20 failed
+answers (an arm that rarely fails has few to label). Each arm cell therefore also carries the TVD expected by chance
+at its n -- draws of n labels from the children's composition in that bin, Monte Carlo with a fixed seed
+(`tvd_null`) -- and reports `tvd_excess` = observed - null mean and `tvd_above_null95` (observed > the null's 95th
+percentile); cells with n < 10 are flagged `small_n`. The null holds the children's composition fixed (it does not
+add the children's own sampling noise), so it is the floor an arm of that n cannot get under, not a two-sample test.
 """
 from __future__ import annotations
 
@@ -110,42 +109,9 @@ def collect(steps, ex, arms):
     return items
 
 
-ARMS = [
-    ("Qwen 9B base", ["STEER_a0"]),
-    ("base 9B + schedule", ["STEER_sched"]),
-    ("SFT 9B", ["SFT_9b"]),
-    ("AT4 (no schedule)", ["KL_AT4"]),
-    ("AT4 + schedule", ["TR6R_AT4", "TR6R_AT4s1", "TR6R_AT4s2"]),
-    ("AT4 + random dir.", ["RAND0_AT4", "RAND1_AT4"]),
-    ("AT4g (diverse error reasons)", ["KL_AT4g"]),
-    ("AT4gR (reality reasons only)", ["KL_AT4gR"]),
-    # 2026-10-22: Qwen3.5-27B, training seed 0
-    ("27B base", ["base_27b"]),
-    ("27B base + schedule", ["STEER27_base"]),
-    ("27B SFT", ["27B_SFT_S0"]),
-    ("27B GOLD", ["27B_GOLD_S0"]),
-    ("27B AT4 (no schedule)", ["27B_AT4NOKL"]),
-    ("27B AT4 + base-dir. schedule", ["TR6R_27b_at4nokl"]),
-    ("27B AT4 + own-dir. schedule", ["TR6R_27b_at4own"]),
-    ("27B AT4 + own dir., reasoning only", ["TR6R_27b_at4ownT"]),
-    ("27B AT4 + random dir.", ["TR6R_27b_at4ownR"]),
-    ("27B AT4g", ["27B_AT4G"]),
-    ("27B AT4gR", ["27B_AT4GR"]),
-    # 2026-10-29: API prompt arms, the other bases, and the remaining 9B / gemma training arms
-    ("Gemini baseline", ["gemini_baseline", "gemini_orig_s1"]),
-    ("Gemini grounded_full", ["gemini_groundedfull"]),
-    ("Gemini teacher", ["gemini_teacher"]),
-    ("GPT baseline", ["gpt_baseline", "gpt_orig_s1"]),
-    ("GPT grounded_full", ["gpt_groundedfull"]),
-    ("GPT teacher", ["gpt_teacher"]),
-    ("GPT lit", ["gpt_lit"]),
-    ("gemma 12B base", ["base_gemma12b"]),
-    ("gemma base + schedule", ["STEER_gemma12b"]),
-    ("A2 (no schedule)", ["KL_A2", "KL_A2s1", "KL_A2s2"]),
-    ("AT2s (no schedule)", ["KL_AT2s", "KL_AT2s1", "KL_AT2s2"]),
-    ("AT2s + schedule", ["TR6_AT2s", "TR6_AT2s1", "TR6_AT2s2"]),
-    ("27B AT4 + base-dir. schedule (3 seeds)", ["TR6R_27b_at4nokl", "TR6R_27b_at4nokl_s1", "TR6R_27b_at4nokl_s2"]),
-]
+# (label, [arm dirs under data/generated/eng/saxe]) of the simulators to label; set by the caller
+# (scripts/paper/review_error_types_1115.py). Empty here: run alone, the script labels the children's answers only.
+ARMS: list[tuple[str, list[str]]] = []
 
 
 def tvd(a: Counter, b: Counter) -> float:
@@ -169,7 +135,7 @@ def tvd_null(ref: Counter, n: int, sims: int = 2000, seed: int = 0) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--judge", default="gemini", choices=["gemini", "gpt", "gateway"])
+    ap.add_argument("--judge", default="gemini", choices=["gemini", "gpt"])
     ap.add_argument("--children-only", action="store_true")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--boot", type=int, default=1000)

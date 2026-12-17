@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Table 6: does any generated training or calibration text copy or paraphrase the ToM test (the Saxe booklet)?
+"""Table 6: does any generated ToM training text copy the ToM test (the Saxe booklet)?
 
-Every synthetic set used to train or calibrate (Gemini/GPT-written) is compared, unit by unit (a narration or a question),
-with every Saxe T0 text unit: longest shared word n-gram, word 5-gram containment, and TF-IDF cosine (word 1-2 grams).
-Reported: per set, the distribution of each unit's nearest Saxe unit, plus the top pairs for inspection. A reference row
-compares Saxe booklet 1 with booklet 2 (same authors, same style, different stories) = what 'same genre, not a copy'
-looks like on these scales.
+Every generated episode set is compared, unit by unit (a narration or a question), with the ToM test's T0 text units:
+each unit is paired with its nearest test unit by TF-IDF cosine (word 1-2 grams), and the longest word n-gram the two
+share is counted. Reported per set: units, median / max of that longest shared n-gram, the units that share a word
+8-gram (listed). A reference row compares booklet 2 of the test with booklet 1 (same authors, same style, different
+stories) = what 'same genre, not a copy' looks like on this scale.
 
-  ~/anaconda3/bin/python scripts/paper/contamination_audit.py  -> data/generated/eng/paper/contamination_audit.md
+  python scripts/paper/contamination_audit.py  -> data/generated/eng/paper/contamination_audit.md
 """
-import json, re, sys
+import json, re
 from pathlib import Path
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -49,18 +49,6 @@ def units_stories(f):
     return out
 
 
-def units_fb(f):
-    d = json.loads(Path(f).read_text()); out = []
-    for part in ("vector", "calib"):
-        for p in d[part]:
-            for side in ("fb", "tb"):
-                s = p.get(side) or {}
-                for k in ("story", "question", "control"):
-                    if s.get(k):
-                        out.append(s[k])
-    return out
-
-
 def ngr(t, n):
     w = W.findall(t.lower()); return {tuple(w[i:i + n]) for i in range(len(w) - n + 1)}
 
@@ -77,36 +65,25 @@ def longest_shared(a, b):
 def main():
     sx = units_saxe(); saxe = sx["B1"] + sx["B2"]
     K = ROOT / "data/steer/kl"
-    sets = {"long_calib (GPT, calibration)": units_steps(ROOT / "data/steer/long_calib.json"),
-            "episodes (Gemini, train + calib)": units_steps(K / "episodes.json"),
-            "episodes_cov (Gemini, A4/AT4 train)": units_steps(K / "episodes_cov.json"),
-            "two-option stories (Gemini, story rows)": units_stories(K / "stories.json"),
-            "fb_stories (vector + short calibration)": units_fb(ROOT / "data/steer/fb_stories.json"),
+    sets = {"episodes, set 1 (episodes.json)": units_steps(K / "episodes.json"),
+            "episodes, set 2 (episodes_cov.json)": units_steps(K / "episodes_cov.json"),
+            "two-option stories (stories.json)": units_stories(K / "stories.json"),
             "REFERENCE: Saxe B2 vs B1": sx["B2"]}
     vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit(saxe + [u for v in sets.values() for u in v])
-    L = ["# Contamination audit: synthetic training / calibration text vs held-out Saxe", "",
-         "Per unit (narration or question), its NEAREST Saxe unit. Saxe units: %d." % len(saxe), "",
-         "| set | units | TF-IDF cos to nearest Saxe: median / p99 / max | share >= .5 | same, units >= 8 words: p99 / max / share >= .5 | longest shared word n-gram: median / max | units sharing a word 8-gram |",
-         "|---|---|---|---|---|---|---|"]
+    L = ["# Word overlap of the generated ToM data with the ToM test (Table 6)", "",
+         "Per unit (narration or question), the longest word n-gram it shares with its nearest test unit (TF-IDF cosine). "
+         "Test units: %d." % len(saxe), "",
+         "| set | units | longest shared word n-gram: median / max | units sharing a word 8-gram |", "|---|---|---|---|"]
     eights = []
-    tops = []
     for name, U in sets.items():
         ref = sx["B1"] if name.startswith("REFERENCE") else saxe
-        A, Bm = vec.transform(U), vec.transform(ref)
-        C = (A @ Bm.T).toarray(); nn = C.max(1); arg = C.argmax(1)
+        arg = (vec.transform(U) @ vec.transform(ref).T).toarray().argmax(1)
         ls = [longest_shared(u, ref[j]) for u, j in zip(U, arg)]
-        lg = np.array([len(W.findall(u.lower())) >= 8 for u in U]); nl = nn[lg]
         eights += [(name, u, ref[j]) for u, j, x in zip(U, arg, ls) if x >= 8]
-        L.append(f"| {name} | {len(U)} | {np.median(nn):.2f} / {np.percentile(nn, 99):.2f} / {nn.max():.2f} | {np.mean(nn >= .5):.3f} | "
-                 f"{np.percentile(nl, 99):.2f} / {nl.max():.2f} / {np.mean(nl >= .5):.3f} | "
-                 f"{int(np.median(ls))} / {max(ls)} | {sum(x >= 8 for x in ls)} |")
-        for i in np.argsort(-nn)[:3]:
-            tops.append((name, nn[i], U[i], ref[arg[i]]))
-    L += ["", "## Units sharing a word 8-gram with Saxe", ""] + [f"- **{n}**: “{u[:200]}” ↔ “{r[:200]}”" for n, u, r in eights]
-    L += ["", "## Closest pairs (top 3 per set)", ""]
-    for name, c, u, r in tops:
-        L.append(f"- **{name}** cos {c:.2f}: “{u[:160]}” ↔ Saxe “{r[:160]}”")
+        L.append(f"| {name} | {len(U)} | {int(np.median(ls))} / {max(ls)} | {sum(x >= 8 for x in ls)} |")
+    L += ["", "## Units sharing a word 8-gram with the test", ""] + [f"- **{n}**: “{u[:200]}” ↔ “{r[:200]}”" for n, u, r in eights]
     out = ROOT / "data/generated/eng/paper/contamination_audit.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(L), encoding="utf-8"); print("\n".join(L))
 
 

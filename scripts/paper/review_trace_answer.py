@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
-"""Does the answer follow the thought? (2026-11-10, for the trace-only steering claim "competence lives in the thought")
+"""Does the answer follow the trace? (Table 38)
 
-Booklet two-option (2AFC) coded items at ages 4 and 5-6. A judge reads ONLY the model's reasoning trace (question and the two
+ToM-test two-option (2AFC) coded items at ages 4 and 5-6. A judge reads ONLY the model's reasoning trace (question and the two
 options, never the answer) and says which option the reasoning settles on, or NONE. Against the answer the model gave (runtime
 choice) this gives, per arm x age x item group (false-belief items / the rest):
   decided      share of traces that settle on an option
-  trace acc    the trace's option is the correct one (decided traces)
-  agree        answer = trace's option (decided traces)
   err in trace P(trace settled on the wrong option | wrong answer)   -- the error was already in the thought
   repair       P(answer correct | trace settled on the wrong option) -- the unsteered answer pass undoes a wrong thought
-Under trace-only steering the answer pass is unsteered, so a high "err in trace" with low "repair" means the lowered competence
-is carried by the thought alone. CIs: item-cluster bootstrap (1,000).
+CIs: item-cluster bootstrap (1,000). Arms: run 1 of the unsteered model, runs 1 and 2 of both-phase and trace-only steering.
 
 Judge = Gemini 3.8 Flash at temperature 0 (GEMINI_ROUTE decides the gateway), one call per row, cached in
 data/generated/eng/paper/review_cpu/trace_answer_cache.jsonl. Rows whose runtime choice could not be parsed are dropped (counted).
 
-  GEMINI_ROUTE=gateway python scripts/paper/review_trace_answer.py   -> review_cpu/{trace_answer.md, trace_answer.json}
+  python scripts/paper/review_trace_answer.py   -> review_cpu/{trace_answer.md, trace_answer.json}
 """
 import glob, hashlib, json, sys
 from collections import defaultdict
@@ -32,16 +29,13 @@ OUT = ROOT / "data/generated/eng/paper/review_cpu"
 CACHE = OUT / "trace_answer_cache.jsonl"
 S, P = ROOT / "data/generated/eng/saxe", ROOT / "data/generated/eng/saxe/steer_parts"
 BINS = ["4", "5-6"]
-# label -> booklet dirs (generated parts or assembled arms); missing dirs are skipped, so a rerun picks up new arms
+# label -> ToM-test dirs (generated parts or assembled arms)
 ARMS = {
     "unsteered α0 s0": [P / "HF_27b_at4nokl_s0_4", P / "HF_27b_at4nokl_s0_5-6"],
-    "unsteered α0 s2": [P / "HF_27b_at4nokl_s2_4", P / "HF_27b_at4nokl_s2_5-6"],
     "both-phase r s0": [S / "BALR_27b_at4own"],
     "both-phase r s2": [S / "BALR_27b_at4nokl_s2own"],
     "trace-only r s0": [P / "BALT_27b_at4own_4", P / "BALT_27b_at4own_5-6"],
     "trace-only r s2": [P / "BALT_27b_at4nokl_s2own_4", P / "BALT_27b_at4nokl_s2own_5-6"],
-    "trace-only r s3": [P / "BALT_27b_at4nokl_s3own_4", P / "BALT_27b_at4nokl_s3own_5-6"],
-    "trace-only random s0": [P / "BALT_27b_at4ownR_4", P / "BALT_27b_at4ownR_5-6"],
 }
 SYSTEM = "You read a child's private reasoning and report which answer it settles on. Reply with one letter: A, B or N."
 PROMPT = """A child was asked a question with two options and thought aloud before answering. You see only the thinking, not the answer.
@@ -121,7 +115,6 @@ def stats(rs, rng, B=1000):
         twrong = [r for r in dec if not r["trace_ok"]]
         mean = lambda xs: float(np.mean(xs)) if xs else float("nan")  # noqa: E731
         return {"n": len(sample), "ans_acc": mean([r["ans_ok"] for r in sample]), "decided": mean([r["trace_ok"] is not None for r in sample]),
-                "trace_acc": mean([r["trace_ok"] for r in dec]), "agree": mean([(r["trace_opt"] == r["correct"]) == r["ans_ok"] for r in dec]),
                 "err_in_trace": mean([not r["trace_ok"] for r in wrong]), "n_wrong": len(wrong),
                 "repair": mean([r["ans_ok"] for r in twrong]), "n_trace_wrong": len(twrong)}
     out = m(rs)
@@ -129,7 +122,7 @@ def stats(rs, rng, B=1000):
     for _ in range(B):
         s = [r for q in rng.choice(items, len(items)) for r in by_item[q]]
         for k, v in m(s).items():
-            if k in ("agree", "err_in_trace", "repair"):
+            if k in ("err_in_trace", "repair"):
                 boots[k].append(v)
     for k, v in boots.items():
         v = np.sort(np.array(v)[~np.isnan(v)])
@@ -147,6 +140,7 @@ def fc(v, k):
 
 
 def main():
+    OUT.mkdir(parents=True, exist_ok=True)
     rs = rows()
     print(f"{len(rs)} rows, arms present: {sorted({r['arm'] for r in rs})}", flush=True)
     judge_all(rs)
@@ -154,12 +148,12 @@ def main():
     J = {}
     L = ["# Does the answer follow the thought? (booklet 2AFC, ages 4 and 5–6)", "",
          "A judge (Gemini, temperature 0) reads only the reasoning trace and names the option it settles on (or none). "
-         "*agree* = the answer is the trace's option; *err in trace* = P(trace settled on the wrong option | wrong answer); "
+         "*err in trace* = P(trace settled on the wrong option | wrong answer); "
          "*repair* = P(correct answer | trace settled on the wrong option). Under trace-only steering the answer pass is unsteered. "
          "CIs: item-cluster bootstrap (1,000).", ""]
     for grp, gl in ((True, "false-belief items"), (False, "other 2AFC items")):
-        L += [f"## {gl}", "", "| arm | age | n | answer correct | trace decided | trace correct | agree | err in trace (n wrong) | repair (n trace wrong) |",
-              "|---|---|---|---|---|---|---|---|---|"]
+        L += [f"## {gl}", "", "| arm | age | n | answer correct | trace decided | err in trace (n wrong) | repair (n trace wrong) |",
+              "|---|---|---|---|---|---|---|"]
         for lab in ARMS:
             for b in BINS:
                 sub = [r for r in rs if r["arm"] == lab and r["bin"] == b and r["fb"] == grp]
@@ -169,7 +163,7 @@ def main():
                 v["dropped_unparsed"] = sum(r["ans_ok"] is None for r in sub)
                 v["truncated"] = sum(r["trunc"] for r in sub)
                 J.setdefault(gl, {}).setdefault(lab, {})[b] = v
-                L.append(f"| {lab} | {b} | {v['n']} | {f(v['ans_acc'])} | {f(v['decided'])} | {f(v['trace_acc'])} | {fc(v, 'agree')} | "
+                L.append(f"| {lab} | {b} | {v['n']} | {f(v['ans_acc'])} | {f(v['decided'])} | "
                          f"{fc(v, 'err_in_trace')} ({v['n_wrong']}) | {fc(v, 'repair')} ({v['n_trace_wrong']}) |")
         L.append("")
     drop = sum(r["ans_ok"] is None for r in rs); trunc = sum(r["trunc"] for r in rs)

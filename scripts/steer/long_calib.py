@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
-"""Long calibration set for the per-age steering alpha on TRAINED models.
+"""Calibration stories for the per-age steering strength (released: data/steer/long_calib.json, 78 stories kept).
 
-The one-turn calibration stories are too easy (alpha comes out too strong on long Saxe episodes, 5-8 over-lowered), and
-the held-out Gemini episodes are the format the A-models were trained on (they resist steering there, alpha comes out far
-too strong at 4). This set is long like a booklet and deliberately UNLIKE the training episodes: written by a different
-model (GPT, not Gemini), 8-12 narration pages with several characters and unrelated events between the set-up and the
-test, test questions phrased as plain "where will / what does X think" questions, explicit options and answer keys, and
-no child-preference or "Why?" turns. Never shown a Saxe item; Saxe stays held out.
+Long like a ToM-test booklet and unlike the training episodes: written by GPT (the training episodes are Gemini's),
+8-12 narration pages with several characters and unrelated events between the set-up and the test, plain
+"where will / what does X think" questions with two explicit options and an answer key, and no preference or "Why?"
+turns. Never shown a ToM-test item.
 
   python scripts/steer/long_calib.py write --n 80        -> data/steer/long_calib.json
-then   belief_steer.py calibrate-ep --episodes long_calib.json ...   (same pick rule and W&L targets as before)
+  then  belief_steer.py calibrate-ep --episodes data/steer/long_calib.json ...
 """
 from __future__ import annotations
 

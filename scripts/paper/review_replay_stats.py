@@ -1,23 +1,12 @@
 #!/usr/bin/env python3
-"""Paired-replay (speech) statistics for the ARR reviewer requests, CPU only, from existing generations.
-Its helpers (load, Arm, stats, w1, rho) are shared by the other talk tables.
-
-Per system and age, on the same TEST replay slots as Table 1:
-  tokens, |Δ| (per-slot length difference), ≤2tok gap (model − child), W1 = Wasserstein distance between the model's and
-  the children's turn-length distributions (not rewarded by shortening every turn, unlike |Δ|), core ρ (Table 1's core
-  vocabulary rank correlation).
-References that a perfect simulator would score:
-  shuffled child  = the real child's turn from another slot of the same age (matches the distribution, ignores context):
-                    its |Δ| is the context-free reference; a system below it uses the context.
-  core ρ, half-matched = ρ(model on half A, child on half B) next to ρ(child half A, child half B), 200 random halves;
-                    a perfect simulator would equal the child-child value (Table 1's ".72–.83 ceiling" compared a full
-                    model sample with half child samples, which is why models exceeded it).
-Paired slot bootstrap (1,000) of r − X on |Δ|, |≤2tok gap|, W1 and core ρ, per age and averaged over ages 4–8.
+"""Talk on the conversation openings: the shared helpers of the talk tables (load, Arm, stats, w1, rho) and, run as a
+script, per-run levels at every age for the systems of Appendix C.2 and Table 13 (older ages): tokens per turn, |delta|
+(mean per-opening length difference to the real child), share of turns of <= 2 tokens and its gap to the children, W1
+between the turn-length distributions and core-vocabulary rho; mean +- SD over training runs.
 
   python scripts/paper/review_replay_stats.py  -> data/generated/eng/paper/review_cpu/{replay.json,replay.md}
 """
 import ast, json, sys
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -31,19 +20,11 @@ import replay_vocab as rv  # noqa: E402
 G = ROOT / "data/generated/eng"
 OUT = ROOT / "data/generated/eng/paper/review_cpu"
 BINS = ["4", "5-6", "7-8", "9-10"]
-ARMS = {
-    "Gemini age": "exp7/gemini-3.8-flash/baseline_scene", "GPT age": "exp7/gpt-5.6-luna/baseline_scene",
-    "Gemini ability": "exp7/gemini-3.8-flash/teacher", "GPT ability": "exp7/gpt-5.6-luna/teacher",
-    "unsteered s0": "steer/q27_27b_at4nokl_hf", "unsteered s2": "steer/hf_27b_at4nokl_s2", "unsteered s3": "steer/hf_27b_at4nokl_s3",
-    "r s0": "steer/q27_27b_at4own_steered", "r s2": "steer/q27_27b_at4nokl_s2own_steered",
-    "r s3": "steer/q27_27b_at4nokl_s3own_steered",
-    "trace-only s0": "steer/q27_27b_at4ownT_steered", "trace-only s2": "steer/q27_27b_at4nokl_s2ownT_steered",
-    "trace-only s3": "steer/hfT_27b_at4nokl_s3ownT",
-}
-PAIRS = ([(f"r {s}", f"unsteered {s}") for s in ("s0", "s2", "s3")] + [(f"trace-only {s}", f"r {s}") for s in ("s0", "s2", "s3")]
-         + [(f"trace-only {s}", f"unsteered {s}") for s in ("s0", "s2", "s3")]
-         + [(f"r {s}", x) for s in ("s0", "s2", "s3") for x in ("Gemini ability", "GPT ability")])
-B = 1000
+# system -> run label -> talk folder under data/generated/eng
+ARMS = {"Gemini ability": {"-": "exp7/gemini-3.8-flash/teacher"},
+        "unsteered": {"s0": "steer/q27_27b_at4nokl_hf", "s2": "steer/hf_27b_at4nokl_s2", "s3": "steer/hf_27b_at4nokl_s3"},
+        "both-phase": {"s0": "steer/q27_27b_at4own_steered"},
+        "training to fail": {f"s{s}": f"steer/hf_27b_at4g78_s{s}" for s in "023"}}
 
 
 def load(d, b):
@@ -117,112 +98,32 @@ def sg(x, d=2):
     return ("+" if x >= 0 else "−") + (s[1:] if s.startswith("0.") else s)
 
 
-def ci(v):
-    v = np.sort(np.asarray(v)); return [float(v[int(.025 * len(v))]), float(v[int(.975 * len(v)) - 1])]
-
-
 def main():
-    global B
-    B = int(sys.argv[1]) if len(sys.argv) > 1 else B
     OUT.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(0)
     core = rv.child_core(BINS)
-    raw = {lab: {b: load(d, b) for b in BINS} for lab, d in ARMS.items()}
-    J, L = {"levels": {}, "refs": {}, "boot": {}}, [
-        "# Paired replay (speech) for the reviewer requests (CPU, existing generations)", "",
-        "Same TEST slots as Table 1. W1 = distance between the model's and the children's turn-length distributions "
-        "(tokens). ≤2 gap = model − child share of turns of at most two tokens.", ""]
-    arms = {b: {} for b in BINS}
+    J, L = {}, ["# Talk levels per system and run", "",
+                "W1 = distance between the model's and the children's turn-length distributions (tokens). |Δ| = mean per-opening "
+                "length difference to the real child. ≤2 gap = model − child share of turns of at most two tokens.", ""]
     for b in BINS:
-        for lab in ARMS:
-            s = raw[lab][b]
-            if s:
-                arms[b][lab] = Arm(s, sorted(s), core[b])
-
-    # ---------------- 1. levels + references
-    L += ["## 1. Levels by age, with what a perfect simulator would score", ""]
-    for b in BINS:
-        ref = arms[b]["r s0"] if "r s0" in arms[b] else next(iter(arms[b].values()))
-        cl = ref.cl
-        sh = [float(np.abs(cl - rng.permutation(cl)).mean()) for _ in range(50)]
-        half = {"child": []}
-        n = len(ref.keys)
-        for _ in range(200):
-            p = rng.permutation(n); A, Bh = p[: n // 2], p[n // 2:]
-            half["child"].append(rho(ref.cc, ref.ct, A, ref.cc, ref.ct, Bh))
-        J["refs"][b] = {"shuffled_child_absd": float(np.mean(sh)), "child_tok": float(cl.mean()),
-                        "child_le2": float((cl <= 2).mean()), "child_half_rho": float(np.mean(half["child"]))}
-        L += [f"**Age {b}** — real child: {f(cl.mean())} tokens, ≤2tok {f((cl <= 2).mean())}; shuffled-child |Δ| "
-              f"{f(np.mean(sh))}; child-half vs child-half core ρ {f(np.mean(half['child']))}", "",
-              "| system | slots | tokens | |Δ| | ≤2tok | ≤2 gap | W1 | core ρ | core ρ, half vs child half |",
-              "|---|---|---|---|---|---|---|---|---|"]
-        J["levels"][b] = {}
-        for lab, a in arms[b].items():
-            st = stats(a)
-            n = len(a.keys); hv = []
-            for _ in range(200):
-                p = rng.permutation(n); A, Bh = p[: n // 2], p[n // 2:]
-                hv.append(rho(a.mc, a.mt, A, a.cc, a.ct, Bh))
-            st["half_rho"] = float(np.mean(hv))
-            J["levels"][b][lab] = st
-            L.append(f"| {lab} | {st['n']} | {f(st['tok'])} | {f(st['absd'])} | {f(st['le2'])} | {sg(st['le2_gap'])} | "
-                     f"{f(st['w1'])} | {f(st['core_rho'])} | {f(st['half_rho'])} |")
+        L += [f"## Age {b}", "", "| system | run | openings | tokens (child) | |Δ| | ≤2 gap | W1 | core ρ |", "|---|---|---|---|---|---|---|---|"]
+        J[b] = {}
+        for lab, runs in ARMS.items():
+            for run, d in runs.items():
+                s = load(d, b)
+                if not s:
+                    continue
+                st = stats(Arm(s, sorted(s), core[b]))
+                J[b][f"{lab} {run}"] = st
+                L.append(f"| {lab} | {run} | {st['n']} | {f(st['tok'])} ({f(st['child_tok'])}) | {f(st['absd'])} | {sg(st['le2_gap'])} | "
+                         f"{f(st['w1'])} | {f(st['core_rho'])} |")
+        L += ["", "| system | runs | ≤2 gap | W1 | core ρ |", "|---|---|---|---|---|"]
+        for lab, runs in ARMS.items():
+            v = [J[b][f"{lab} {run}"] for run in runs if f"{lab} {run}" in J[b]]
+            if len(v) > 1:
+                ms = {k: (float(np.mean([x[k] for x in v])), float(np.std([x[k] for x in v], ddof=1))) for k in ("le2_gap", "w1", "core_rho")}
+                L.append(f"| {lab} | {len(v)} | {sg(ms['le2_gap'][0])} ± {f(ms['le2_gap'][1])} | {f(ms['w1'][0])} ± {f(ms['w1'][1])} | "
+                         f"{f(ms['core_rho'][0])} ± {f(ms['core_rho'][1])} |")
         L.append("")
-
-    # ---------------- 2. age gradient
-    L += ["## 2. Age gradient in speech (same slots per age; children's change from 4 to 9–10)", "",
-          "| system | tokens 4 → 9–10 | change | ≤2tok 4 → 9–10 | change |", "|---|---|---|---|---|"]
-    c4, c9 = J["refs"]["4"], J["refs"]["9-10"]
-    L.append(f"| real child | {f(c4['child_tok'])} → {f(c9['child_tok'])} | {sg(c9['child_tok'] - c4['child_tok'])} | "
-             f"{f(c4['child_le2'])} → {f(c9['child_le2'])} | {sg(c9['child_le2'] - c4['child_le2'])} |")
-    for lab in ARMS:
-        if lab in J["levels"]["4"] and lab in J["levels"]["9-10"]:
-            a4, a9 = J["levels"]["4"][lab], J["levels"]["9-10"][lab]
-            L.append(f"| {lab} | {f(a4['tok'])} → {f(a9['tok'])} | {sg(a9['tok'] - a4['tok'])} | "
-                     f"{f(a4['le2'])} → {f(a9['le2'])} | {sg(a9['le2'] - a4['le2'])} |")
-    L.append("")
-
-    # ---------------- 3. paired bootstrap
-    L += ["## 3. Paired slot bootstrap, r − X (1,000 resamples, slots both systems answered)", "",
-          "|Δ|, |≤2 gap| and W1: negative = r closer to the child. core ρ: positive = r closer. ✱ = 95% CI excludes 0. "
-          "4–8 = mean of the three per-age differences.", ""]
-    keys = ("absd", "le2abs", "w1", "core_rho")
-    draws = {}
-    for p in PAIRS:
-        for b in BINS:
-            if p[0] not in arms[b] or p[1] not in arms[b]:
-                continue
-            A, X = arms[b][p[0]], arms[b][p[1]]
-            pa, px = {k: i for i, k in enumerate(A.keys)}, {k: i for i, k in enumerate(X.keys)}
-            common = sorted(set(pa) & set(px))
-            ia, ix = np.array([pa[k] for k in common]), np.array([px[k] for k in common])
-            v = {k: [] for k in keys}
-            for _ in range(B):
-                sm = rng.integers(0, len(common), len(common))
-                sa, sx = stats(A, ia[sm]), stats(X, ix[sm])
-                v["absd"].append(sa["absd"] - sx["absd"]); v["w1"].append(sa["w1"] - sx["w1"])
-                v["le2abs"].append(abs(sa["le2_gap"]) - abs(sx["le2_gap"])); v["core_rho"].append(sa["core_rho"] - sx["core_rho"])
-            draws[(p, b)] = {k: np.array(x) for k, x in v.items()}
-    for key, title in zip(keys, ("|Δ|", "|≤2 gap|", "W1", "core ρ")):
-        d = 3 if key in ("core_rho", "le2abs") else 2
-        L += [f"**{title}**", "", "| r − X | 4 | 5–6 | 7–8 | 9–10 | 4–8 |", "|---|---|---|---|---|---|"]
-        for p in PAIRS:
-            cells, vals = [], {}
-            for b in BINS:
-                if (p, b) not in draws:
-                    cells.append("—"); continue
-                v = draws[(p, b)][key]; vals[b] = v; c = ci(v)
-                cells.append(f"{sg(float(v.mean()), d)} [{sg(c[0], d)}, {sg(c[1], d)}]" + (" ✱" if c[0] > 0 or c[1] < 0 else ""))
-                J["boot"].setdefault(key, {}).setdefault(f"{p[0]} − {p[1]}", {})[b] = {"mean": float(v.mean()), "ci": c}
-            if all(b in vals for b in ("4", "5-6", "7-8")):
-                avg = np.mean([vals[b] for b in ("4", "5-6", "7-8")], axis=0); c = ci(avg)
-                cells.append(f"{sg(float(avg.mean()), d)} [{sg(c[0], d)}, {sg(c[1], d)}]" + (" ✱" if c[0] > 0 or c[1] < 0 else ""))
-                J["boot"][key][f"{p[0]} − {p[1]}"]["4-8"] = {"mean": float(avg.mean()), "ci": c}
-            else:
-                cells.append("—")
-            L.append(f"| {p[0]} − {p[1]} | " + " | ".join(cells) + " |")
-        L.append("")
-
     (OUT / "replay.json").write_text(json.dumps(J, indent=1))
     (OUT / "replay.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))

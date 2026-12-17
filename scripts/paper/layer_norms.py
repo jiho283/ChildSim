@@ -1,4 +1,4 @@
-"""(2026-11-17, review round: layer sweep) Mean residual norm per layer of a child-style model on the calibration stories.
+"""Layer sweep (appendix): mean residual norm per layer of a child-style model on the calibration stories.
 
 The reality direction is an unnormalized mean difference, so the same alpha means a different relative push at each layer.
 To compare placements across layers at a matched size, the sweep scales alpha by

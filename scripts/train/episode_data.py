@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Competence-preserving rehearsal data (experiment A): multi-turn ToM EPISODES answered CORRECTLY in a child's voice.
+"""ToM story episodes for the child-style model: multi-turn episodes answered CORRECTLY in a child's voice.
 
-Why this and not the earlier rehearsal: 1,000 template rows of one-turn two-option stories kept those stories at 1.00/1.00
-but left the Saxe booklet exactly where child-talk SFT had it -- a FORMAT fit. These episodes vary what that did not:
-several questions per story, mixed constructs in one episode, "Why?" follow-ups that need a reason, controls, the child's
-own preferences, emotion and moral questions, and long narration between questions. Written by Gemini from a construct
-list (never shown a Saxe item). Every answer is the CORRECT one, said the way a child says it (few words, simple reason).
+Each episode is one story told in steps with several questions spread through it: mixed constructs, "Why?" follow-ups,
+controls, the child's own preferences, emotion and moral questions. Written by Gemini from a construct list (never shown
+an item of the ToM test). Every answer is the correct one, said the way a child says it (few words, simple reason).
 
-  write   -> data/steer/kl/episodes.json        (split train / heldout by batch)
-  build   -> data/train_sft_ep/  (CHILDES corpus + episode rows, replay format, activity language_test)
-             + data/steer/kl/subset_ep.json (the 30k CHILDES slots + the episode rows)
+  write     Gemini -> data/steer/kl/episodes.json (--set base) or episodes_cov.json (--set cov); split train/heldout by batch
+  traces    Gemini writes the child's inner thoughts before each answer, per TRAIN episode x age -> data/steer/kl/<--traces-out>
+  build     the CHILDES subset (data/steer/kl/subset.json) + one replay-format row per question and age (activity
+            language_test) -> --dst, and the slot list data/steer/kl/<--subset-out>
+  tracedir  trace corpus for --dst: the 9B GOLD CHILDES shards + one trace per episode row -> data/train_sft/rationale/<--trace-name>/eng
+File arguments (--episodes, --traces-out, --subset-out, --traces) are file names inside data/steer/kl, not paths.
 """
 from __future__ import annotations
 
@@ -24,8 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in ("scripts", "scripts/train"):
-    sys.path.insert(0, str(ROOT / p))
+sys.path.insert(0, str(ROOT / "scripts"))
 OUT = ROOT / "data/steer/kl"
 SFT = ROOT / "data/train_sft"
 BINS = ["4", "5-6", "7-8", "9-10"]
@@ -38,10 +38,8 @@ KINDS = ["first-order false belief about a LOCATION (object moved while the char
          "hidden emotion (feels one thing, shows another)", "second-order belief (what A thinks B thinks)",
          "moral judgment with a false belief (someone causes harm by mistake: is that naughty? why?)",
          "a white lie or sarcasm (what did they really mean? why did they say that?)"]
-# Coverage set (experiment A4): the constructs the A1/A2 rehearsal never asked and on which the trained model fell BELOW
-# 9-10-year-olds before any steering -- emotion that depends on the character's past, emotion that depends on a belief,
-# shown vs felt emotion, and moral judgment that weighs what the actor knew and meant. Steering can only lower a rate,
-# so a construct that is under the children at 9-10 unsteered cannot be fixed downstream.
+# Coverage set (--set cov): emotion that depends on the character's past, emotion that depends on a belief, shown vs felt
+# emotion, and moral judgment that weighs what the actor knew and meant.
 KINDS_COV = ["emotion from a PAST experience (something good or bad happened with a person, animal or thing earlier in the "
              "story; later the character meets it again although nothing bad/good is happening right now -- how do they feel "
              "NOW, and why? the answer depends on what they remember, not on how the thing looks now; vary what it is -- a toy, a slide, a neighbour, a game, a place, a food -- not mostly animals)",
@@ -145,7 +143,7 @@ AGE = {"4": "4-year-old", "5-6": "5- or 6-year-old", "7-8": "7- or 8-year-old", 
 
 
 def cmd_traces(a):
-    """Reasoning-arm data: for every TRAIN episode x requested bin, Gemini writes the child's inner thoughts before each
+    """For every TRAIN episode x age, Gemini writes the child's inner thoughts before each
     answer -- first person, that age's words, at most 40 words, reasoning that leads to the given (correct) answer."""
     from generate import build_backend
     be, _ = build_backend("gemini", temperature=0.7)
@@ -183,53 +181,9 @@ def cmd_traces(a):
     print("[ep-traces]", len(res), "empty", sum(not v for v in res.values()), "median words", statistics.median(len(v.split()) for v in res.values() if v))
 
 
-def cmd_full(a):
-    """Full-data variant: the CHILDES rows SFT_9b trained on (per-bin cap 20000, seed 0) + every episode row DUPLICATED
-    (x2, so episodes stay ~17% of the corpus) -> data/train_sft_ep2/ + subset_full_ep.json; the episode traces also go to a
-    trace corpus that joins the GOLD traces (data/train_sft/rationale/gold_ep/) for the reasoning arm."""
-    from sft import load_pairs
-    src = ROOT / "data/train_sft_ep"; dst = ROOT / "data/train_sft_ep2"
-    if dst.exists():
-        shutil.rmtree(dst)
-    (dst / "sft/eng").mkdir(parents=True)
-    os.symlink(SFT / "dev", dst / "dev")
-    for f in SFT.iterdir():
-        if f.is_file():
-            os.symlink(f, dst / f.name)
-    ep_ids = []
-    for f in sorted((src / "sft/eng").glob("*.jsonl")):
-        out = []
-        for l in open(f, encoding="utf-8"):
-            r = json.loads(l); out.append(l.rstrip("\n"))
-            if r.get("corpus") == "ToMEpisodes":
-                ep_ids.append(r["slot_id"]); r2 = dict(r, slot_id=r["slot_id"] + ":dup"); out.append(json.dumps(r2, ensure_ascii=False)); ep_ids.append(r2["slot_id"])
-        (dst / "sft/eng" / f.name).write_text("\n".join(out) + "\n", encoding="utf-8")
-    childes = [r["slot_id"] for r in load_pairs(SFT, "sft", "eng", ["2-3", "4", "5-6", "7-8", "9-10"], 20000, 0)]
-    (OUT / "subset_full_ep.json").write_text(json.dumps(childes + ep_ids))
-    print("[ep-full] CHILDES", len(childes), "+ episode rows", len(ep_ids))
-    tr = OUT / "episode_traces.json"
-    if tr.exists():
-        T = json.loads(tr.read_text()); gd = SFT / "rationale/gold_ep/eng"
-        if gd.parent.exists():
-            shutil.rmtree(gd.parent)
-        gd.mkdir(parents=True)
-        for f in sorted((SFT / "rationale/gold_neutral/eng").glob("*.jsonl")):
-            os.symlink(f, gd / f.name)
-        rows = []
-        for sid in ep_ids:
-            _, eid, b, j = sid.replace(":dup", "").split(":")
-            rows.append({"slot_id": sid, "trace": T.get(f"{eid}|{b}|{j}", "")})
-        (gd / "episodes.jsonl").write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n")
-        gold = [json.loads(l)["slot_id"] for f in sorted((SFT / "rationale/gold_neutral/eng").glob("shard*.jsonl")) for l in open(f)
-                if (json.loads(l).get("trace") or "").strip()]
-        (OUT / "subset_gold_ep.json").write_text(json.dumps(gold + ep_ids))
-        print("[ep-full] reasoning-arm slots: GOLD-traced", len(gold), "+ episodes", len(ep_ids))
-        print("[ep-full] trace corpus: GOLD shards +", len(rows), "episode traces,", sum(not x["trace"] for x in rows), "empty")
-
-
 def cmd_tracedir(a):
-    """Trace corpus for a reasoning arm on an arbitrary episode corpus: the GOLD CHILDES shards (symlinked) + one trace
-    per episode row of --dst's corpus, looked up in every --traces file -> data/train_sft/rationale/<--trace-name>/eng/."""
+    """Trace corpus for an episode corpus: the GOLD CHILDES shards (symlinked) + one trace per episode row of --dst's
+    corpus, looked up in every --traces file -> data/train_sft/rationale/<--trace-name>/eng/."""
     T = {}
     for f in a.traces:
         T.update(json.loads((OUT / f).read_text()))
@@ -252,9 +206,9 @@ def cmd_tracedir(a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["write", "build", "traces", "full", "tracedir"])
+    ap.add_argument("cmd", choices=["write", "build", "traces", "tracedir"])
     ap.add_argument("--n", type=int, default=450)
-    ap.add_argument("--set", choices=["base", "cov"], default="base", help="write: the A1/A2 construct list or the coverage list")
+    ap.add_argument("--set", choices=["base", "cov"], default="base", help="write: the base construct list or the coverage list")
     ap.add_argument("--episodes", nargs="+", default=["episodes.json"], help="build: episode files under data/steer/kl")
     ap.add_argument("--dst", default="data/train_sft_ep", help="build: output corpus dir")
     ap.add_argument("--subset-out", default="subset_ep.json", help="build: slot list written under data/steer/kl")
@@ -262,7 +216,7 @@ def main():
     ap.add_argument("--traces", nargs="+", default=["episode_traces.json"], help="tracedir: trace files under data/steer/kl")
     ap.add_argument("--trace-name", default="gold_ep3", help="tracedir: rationale dir name")
     a = ap.parse_args()
-    {"write": cmd_write, "build": cmd_build, "traces": cmd_traces, "full": cmd_full, "tracedir": cmd_tracedir}[a.cmd](a)
+    {"write": cmd_write, "build": cmd_build, "traces": cmd_traces, "tracedir": cmd_tracedir}[a.cmd](a)
 
 
 if __name__ == "__main__":

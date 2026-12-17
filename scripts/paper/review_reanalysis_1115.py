@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Talk differences with a child-clustered bootstrap next to the opening bootstrap (Table 15: W1 and |<=2 gap|,
-trace-only minus both phases and minus no steering, per run, ages 4 and 5-6), and the age-4 norm group from stats.json
-(review_booklet_stats.py).
+trace-only minus both phases and minus no steering, per run, ages 4 and 5-6).
 
   ~/anaconda3/bin/python scripts/paper/review_reanalysis_1115.py [--B 2000]
   -> data/generated/eng/paper/review_cpu/reanalysis_1115.{md,json}
 """
-import argparse, json, sys
+import argparse, ast, json, sys
 from pathlib import Path
 
 import numpy as np
@@ -21,10 +20,6 @@ OUT = RB.OUT
 BINS = ["4", "5-6"]
 RUNS = ["0", "2", "3"]
 G = ROOT / "data/generated/eng"
-
-
-def f3(x):
-    return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else RB.f(x)
 
 
 def ci(v, lo=.025):
@@ -43,10 +38,9 @@ def load_slots(d, b):
         r = json.loads(line)
         if not r.get("slot_id"):
             continue
-        t = r["tokens"] if not isinstance(r["tokens"], str) else eval(r["tokens"])  # noqa: S307 (own files)
-        e = by.setdefault(RR.slot_key(r), {"gen": [], "gold": r["gold"].split(), "child": r.get("child_id") or r.get("source_file"),
-                                          "trace": r.get("think_trace") or "", "utt": ""})
-        e["gen"] += t; e["utt"] += " " + (r.get("utterance") or " ".join(t))
+        t = r["tokens"] if not isinstance(r["tokens"], str) else ast.literal_eval(r["tokens"])
+        e = by.setdefault(RR.slot_key(r), {"gen": [], "gold": r["gold"].split(), "child": r.get("child_id") or r.get("source_file")})
+        e["gen"] += t
     return by
 
 
@@ -79,21 +73,12 @@ def talk_cluster(B, rng, L, J):
     L.append("")
 
 
-# --------------------------------------------------------------------------- age-4 norm group
-def age4(L, J):
-    S = json.loads((OUT / "stats.json").read_text())["age4_only"]
-    J["age4_only"] = {"children_all": S["child_mean_all"], "children_3y6_3y11": S["child_mean_3"], "children_4y0_4y11": S["child_mean_4"],
-                      "n_3": S["n_children_3"], "n_4": S["n_children_4"], "fb_other_4y": S["child_fb_other"]}
-    L += ["## Age-4 norm group", "",
-          f"- all (Table 1): {f3(S['child_mean_all'])}; 3;6–3;11 ({S['n_children_3']} children): {f3(S['child_mean_3'])}; "
-          f"4;0–4;11 ({S['n_children_4']} children): {f3(S['child_mean_4'])}, false belief {f3(S['child_fb_other'][0])}, other items {f3(S['child_fb_other'][1])}", ""]
-
-
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--B", type=int, default=2000); a = ap.parse_args()
     rng = np.random.default_rng(0); J = {}
-    L = ["# Child-clustered talk bootstrap and the age-4 norm group", ""]
-    talk_cluster(a.B, rng, L, J); age4(L, J)
+    L = ["# Child-clustered talk bootstrap", ""]
+    talk_cluster(a.B, rng, L, J)
+    OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "reanalysis_1115.json").write_text(json.dumps(J, indent=1, default=str))
     (OUT / "reanalysis_1115.md").write_text("\n".join(L) + "\n")
     print("\n".join(L))

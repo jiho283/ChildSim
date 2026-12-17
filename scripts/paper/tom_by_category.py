@@ -44,7 +44,7 @@ def f2(x):
 
 
 def main():
-    meta, _ = RB.battery_meta()
+    meta = RB.battery_meta()
     kids = RB.load_kids(meta)
     ref = RB.load_model(REF, meta)
     mods = {(a, r): RB.load_model(p, meta) for a, d in ARMS.items() for r, p in d.items()}

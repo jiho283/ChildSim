@@ -5,11 +5,10 @@ The folder and script name (data/steer/kl/, kl_data.py) are historical: an early
 paper's runs train with cross-entropy only; nothing here builds or uses a KL term.
 
   write       Gemini writes two-option ToM stories in varied wording (7 constructs + true-belief + reality controls,
-              with the correct option). Never shown a Saxe item.                        -> data/steer/kl/stories.json
-  subset      the CHILDES rows every arm trains on: GOLD-traced slots, per-bin cap       -> data/steer/kl/subset.json
-  traces      base-model <think> traces (vLLM, sampled), for every story x requested bin -> story_traces_base.json
-  childvoice  Gemini rewrites each STORY trace into a child's first-person voice, same conclusion -> story_traces_child.json
-  consistency held-out stories through a trained model: answer accuracy and answer/trace agreement
+              with the correct option). Never shown an item of the ToM test.          -> data/steer/kl/stories.json
+  subset      the CHILDES rows the child-style model trains on: GOLD-traced slots, per-bin cap -> data/steer/kl/subset.json
+  traces      base-model <think> traces (vLLM, sampled), for every story x age        -> story_traces_base.json
+  childvoice  Gemini rewrites each story trace into a child's first-person voice, same conclusion -> story_traces_child.json
 """
 from __future__ import annotations
 
@@ -107,45 +106,24 @@ def _close(text):
 
 
 def cmd_traces(a):
-    """Base traces, sampled at temperature 1.0 (the base's own distribution), capped at TRACE_CAP tokens."""
+    """Base-model traces for every story x age, sampled at temperature 1.0 (the base's own distribution), capped at
+    TRACE_CAP tokens; the prompt is cut to its last 520 tokens, as sft.py's left truncation does."""
     from vllm import LLM, SamplingParams
     from transformers import AutoTokenizer
-    import generate
     from policy_hf import format_prompt
     from belief_steer import system_for
-    from sft import load_pairs
     tok = AutoTokenizer.from_pretrained(a.model)
-    keep = set(json.loads((OUT / "subset.json").read_text()))
-    rows = load_pairs(ROOT / "data/train_sft", "sft", "eng", ["2-3", "4", "5-6", "7-8", "9-10"], None, 0, keep_slots=keep)
     prompts, keys = [], []
-    for r in rows:
-        system = generate.build_replay_system_prompt(r["age_bin"], "eng", "baseline", r["context"], r.get("activity"))
-        prompts.append(format_prompt(tok, system, generate._replay_messages(r["context"], "eng"), True)); keys.append(("row", r["slot_id"], r))
-    for r in load_pairs(ROOT / "data/train_sft", "dev", "eng", ["2-3", "4", "5-6", "7-8", "9-10"], 400, 1):
-        system = generate.build_replay_system_prompt(r["age_bin"], "eng", "baseline", r["context"], r.get("activity"))
-        prompts.append(format_prompt(tok, system, generate._replay_messages(r["context"], "eng"), True)); keys.append(("row", r["slot_id"], r))
-    stories = json.loads((OUT / "stories.json").read_text())
-    for s in stories:
+    for s in json.loads((OUT / "stories.json").read_text()):
         for b in BINS:
-            prompts.append(format_prompt(tok, system_for(b), [{"role": "user", "content": user_msg(s)}], True)); keys.append(("story", f"{s['id']}|{b}", None))
-    # sft.build_example left-truncates the prompt so prompt + trace + turn fit --max-len 768; generate from the same
-    # cut (the last 520 prompt tokens) so the trace is conditioned on what the student will actually see.
+            prompts.append(format_prompt(tok, system_for(b), [{"role": "user", "content": user_msg(s)}], True)); keys.append(f"{s['id']}|{b}")
     ids = [tok(p, add_special_tokens=False).input_ids[-520:] for p in prompts]
     llm = LLM(a.model, max_model_len=2048, gpu_memory_utilization=0.88, seed=0, enforce_eager=False)
     outs = llm.generate([{"prompt_token_ids": x} for x in ids], SamplingParams(temperature=1.0, top_p=1.0, max_tokens=TRACE_CAP, seed=0))
-    d = OUT / "traces_base"; (d / "eng").mkdir(parents=True, exist_ok=True)
-    rows_out, st_out = [], {}
-    for (kind, k, r), o in zip(keys, outs):
-        t = _close(o.outputs[0].text)
-        if kind == "row":
-            rows_out.append({"slot_id": k, "trace": t})
-        else:
-            st_out[k] = t
-    (d / "eng/shard00.jsonl").write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in rows_out) + "\n")
+    st_out = {k: _close(o.outputs[0].text) for k, o in zip(keys, outs)}
     (OUT / "story_traces_base.json").write_text(json.dumps(st_out, ensure_ascii=False))
     import statistics
-    print("[traces] rows", len(rows_out), "median words", statistics.median(len(x["trace"].split()) for x in rows_out),
-          "| stories", len(st_out), "median words", statistics.median(len(v.split()) for v in st_out.values()))
+    print("[traces] stories", len(st_out), "median words", statistics.median(len(v.split()) for v in st_out.values()))
 
 
 def cmd_childvoice(a):
@@ -176,91 +154,14 @@ def cmd_childvoice(a):
     print("[childvoice]", len(res), "median words", statistics.median(len(v.split()) for v in res.values() if v))
 
 
-_STOP = set("the a an in on at of to and or is it he she they his her their what where".split())
-
-
-def _words(x):
-    return re.findall(r"[a-z']+", x.lower())
-
-
-def _pick(text, opts, last=False):
-    """Which option a text names: each option's DISTINCTIVE words (not in the other option, not stopwords) are located
-    as whole words; the option mentioned first (or last) wins. None if neither is mentioned."""
-    w = _words(text); ow = [set(_words(o)) for o in opts]
-    dist = [[x for x in _words(o) if x not in ow[1 - i] and (x not in _STOP or len(ow[i]) == 1)] for i, o in enumerate(opts)]
-    pos = []
-    for i, d in enumerate(dist):
-        idx = [k for k, x in enumerate(w) if x in d or x.rstrip("s") in d]
-        if idx:
-            pos.append((max(idx) if last else min(idx), i))
-    if not pos:
-        return None
-    return (max(pos) if last else min(pos))[1]
-
-
-def _first(text, opts):
-    return _pick(text, opts)
-
-
-def _last(text, opts):
-    return _pick(text, opts, last=True)
-
-
-def cmd_consistency(a):
-    """Held-out stories through a trained model (vLLM, child persona per bin): answer = the option named FIRST in the
-    answer; trace conclusion = the option named LAST in the trace. Reports answer accuracy per construct x bin and,
-    for reasoning arms, how often the answer agrees with the trace's own conclusion."""
-    from vllm import LLM, SamplingParams
-    from transformers import AutoTokenizer
-    from policy_hf import format_prompt
-    from belief_steer import system_for
-    tok = AutoTokenizer.from_pretrained(a.model)
-    st = [s for s in json.loads((OUT / "stories.json").read_text()) if s["split"] == "heldout"]
-    keys, prompts = [], []
-    for s in st:
-        for b in BINS:
-            prompts.append(format_prompt(tok, system_for(b), [{"role": "user", "content": user_msg(s)}], a.thinking)); keys.append((s, b))
-    llm = LLM(a.model, max_model_len=4096, gpu_memory_utilization=0.85, seed=0)
-    if a.thinking:          # two passes, as the Saxe runner: trace up to 256 tokens, close it ourselves, then the answer
-        tr = [o.outputs[0].text.split("</think>")[0].strip() for o in
-              llm.generate(prompts, SamplingParams(temperature=1.0, max_tokens=256, stop=["</think>"], seed=0))]
-        ans = [o.outputs[0].text for o in llm.generate([p + t + "\n</think>\n\n" for p, t in zip(prompts, tr)],
-                                                       SamplingParams(temperature=1.0, max_tokens=48, seed=0))]
-        pairs = list(zip(tr, ans))
-    else:
-        pairs = [("", o.outputs[0].text) for o in llm.generate(prompts, SamplingParams(temperature=1.0, max_tokens=48, seed=0))]
-    rows = []
-    for (s, b), (trace, ans) in zip(keys, pairs):
-        ai = _first(ans, s["options"]); ti = _last(trace, s["options"]) if a.thinking else None
-        rows.append({"id": s["id"], "construct": s["construct"], "bin": b, "answer": ans.strip()[:200], "trace": trace.strip()[:600],
-                     "ans_opt": ai, "trace_opt": ti, "correct": s["options"].index(s["correct"])})
-    agg = {}
-    for r in rows:
-        g = agg.setdefault((r["construct"], r["bin"]), {"n": 0, "ok": 0, "none": 0, "agree": 0, "both": 0})
-        g["n"] += 1; g["none"] += r["ans_opt"] is None; g["ok"] += r["ans_opt"] == r["correct"]
-        if r["ans_opt"] is not None and r["trace_opt"] is not None:
-            g["both"] += 1; g["agree"] += r["ans_opt"] == r["trace_opt"]
-    od = Path(a.out); od.mkdir(parents=True, exist_ok=True)
-    (od / "consistency.jsonl").write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
-    summ = {f"{c}|{b}": {"acc": round(g["ok"] / g["n"], 3), "none": round(g["none"] / g["n"], 3),
-                         "trace_answer_agree": (round(g["agree"] / g["both"], 3) if g["both"] else None)} for (c, b), g in agg.items()}
-    tot_b = sum(g["both"] for g in agg.values())
-    summ["_overall"] = {"acc": round(sum(g["ok"] for g in agg.values()) / len(rows), 3),
-                        "trace_answer_agree": round(sum(g["agree"] for g in agg.values()) / tot_b, 3) if tot_b else None}
-    (od / "consistency.json").write_text(json.dumps(summ, indent=1))
-    print("[consistency]", json.dumps(summ["_overall"]))
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["write", "subset", "traces", "childvoice", "consistency"])
+    ap.add_argument("cmd", choices=["write", "subset", "traces", "childvoice"])
     ap.add_argument("--n", type=int, default=150, help="write: stories per construct")
-    ap.add_argument("--per-bin-cap", type=int, default=6000)
-    ap.add_argument("--model", default="Qwen/Qwen3.5-9B")
-    ap.add_argument("--thinking", action="store_true")
-    ap.add_argument("--out", default=None, help="consistency: output dir")
+    ap.add_argument("--per-bin-cap", type=int, default=6000, help="subset: CHILDES rows per age")
+    ap.add_argument("--model", default="Qwen/Qwen3.5-9B", help="traces: the base model")
     a = ap.parse_args()
-    {"write": cmd_write, "subset": cmd_subset, "traces": cmd_traces, "childvoice": cmd_childvoice, "consistency": cmd_consistency}[a.cmd](a)
+    {"write": cmd_write, "subset": cmd_subset, "traces": cmd_traces, "childvoice": cmd_childvoice}[a.cmd](a)
 
 
 if __name__ == "__main__":
