@@ -211,6 +211,9 @@ python scripts/build_saxe_booklet.py --validate
 | `data/steer/trace_text_*.json` | the written sentences of the text-in-trace control |
 | `data/human_eval/{windows,manual_keep,plans}.json` | human-evaluation openings (pointers) and the rater assignment plan |
 
+The folder `data/steer/kl/`, the script `scripts/train/kl_data.py` and the run names ending in `nokl` keep the name of an
+early design that added a KL term to SFT. The paper's runs train with cross-entropy only; no KL term is used.
+
 Model generations are sampled (temperature 1.0 for talk, judges at temperature 0 but still not bit-reproducible
 through the APIs), so regenerating LLM-written data gives different text; use the released files.
 

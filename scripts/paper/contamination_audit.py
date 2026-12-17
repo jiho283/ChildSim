@@ -80,7 +80,7 @@ def main():
     sets = {"long_calib (GPT, calibration)": units_steps(ROOT / "data/steer/long_calib.json"),
             "episodes (Gemini, train + calib)": units_steps(K / "episodes.json"),
             "episodes_cov (Gemini, A4/AT4 train)": units_steps(K / "episodes_cov.json"),
-            "KL stories (Gemini, decision KL)": units_stories(K / "stories.json"),
+            "two-option stories (Gemini, story rows)": units_stories(K / "stories.json"),
             "fb_stories (vector + short calibration)": units_fb(ROOT / "data/steer/fb_stories.json"),
             "REFERENCE: Saxe B2 vs B1": sx["B2"]}
     vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True).fit(saxe + [u for v in sets.values() for u in v])
