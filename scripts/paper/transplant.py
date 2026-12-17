@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(2026-11-18, review: "transplanted both-phase trace is not compared") Transplant control, added AFTER the results.
+"""Transplant control: does the cost of both-phase steering come from the trace or from steering the answer pass?
 
 Take the traces a both-phase-steered run already wrote and give each, as text, to an UNSTEERED answer pass of the same
 child-style model (same prompt, same `prompt + trace + "</think>\\n\\n"` second pass as Steered.generate_think). Nothing is

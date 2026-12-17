@@ -4,8 +4,8 @@
 # The released data/steer/ already holds every output below (directions, calibrations, schedules); rerun to reproduce.
 source "$(dirname "$0")/common.sh"
 export CUDA_VISIBLE_DEVICES=$GPUS2
-CAL="--episodes data/steer/long_calib.json --ep-reps 2 --layers 24 --thinking"
-PICK="--rule first --tb-floor 0 --ctrl-floor 0.45 --none-ceiling 0.35 --targets data/steer/targets_wl_78.json"
+CAL="--episodes data/steer/long_calib.json --ep-reps 2 --layers 24"            # reasoning trace, then answer
+PICK="--tb-floor 0 --ctrl-floor 0.45 --none-ceiling 0.35 --targets data/steer/targets_wl_78.json"   # first crossing of the target
 
 # (released) the 120 vector stories: $B stories        -> data/steer/fb_stories.json
 for r in 1 2 3; do

@@ -4,18 +4,17 @@
 # Outputs have fixed names, so a rerun replaces them; copy a folder first if you want to keep it.
 source "$(dirname "$0")/common.sh"
 RC=data/generated/eng/paper/review_cpu
-# Tables 1 and 14 (ages 4 and 5-6): ToM level / false belief / selectivity and talk, three runs, 10,000 draws.
-# Its output final_1118.json is read by talk_reference.py and random_draws.py below.
+# Tables 1 and 14 (ages 4 and 5-6): ToM level / false belief and talk per system and run (mean ± SD), and the Holm-adjusted
+# p-values and W1 equivalence of Table 15 and Appendix C.3 (10,000 draws)
 REVIEW_FROZEN=1 REVIEW_B=10000 REVIEW_STEM=final_1118 python scripts/paper/review_final_1115.py
-python scripts/paper/review1120_at4gyo.py                    # Tables 1, 13 (ages 7-8 and 9-10), 36 (training to fail by age)
-python scripts/paper/review_levels_1115.py                   # Table 13 (older ages)
+python scripts/paper/review1120_at4gyo.py                    # Tables 1, 13, 36: training to fail by age (ToM, talk; reality reasons)
 python scripts/paper/review_clause_paper.py                  # Tables 13, 14: turns with a subordinate clause
-python scripts/paper/review_booklet_stats.py                 # Section 5 and Table 15 text: the age-4 children of the ToM test
+python scripts/paper/review_booklet_stats.py                 # Section 5 text: the age-4 children of the ToM test
 python scripts/paper/review_reanalysis_1115.py               # Table 15: talk differences per run, opening- and child-clustered
-python scripts/paper/review_replay_stats.py                  # Appendix C text: |delta| and core-vocabulary rho per system
+python scripts/paper/review_replay_stats.py                  # Appendix C.2 text, Table 13: |delta|, W1 and core-vocabulary rho per run
 python scripts/paper/talk_reference.py                       # Tables 16, 12: talk reference values, turn-length shares
 python scripts/paper/talk_per_run.py                         # Table 17: talk per training run
-python scripts/paper/review1117_talk.py                      # Tables 18, 31: talk cost of answer-only and random steering
+python scripts/paper/review1117_talk.py                      # Tables 18, 31: answer-only steering by strength; random directions in the trace
 python scripts/paper/review1118_talk.py                      # Tables 18, 33
 python scripts/paper/review1118_booklet.py                   # Table 33
 python scripts/paper/tom_by_category.py                      # Table 19: ToM test by question category
@@ -24,6 +23,7 @@ python scripts/paper/review1118_errors.py                    # Table 20: wrong-a
 python scripts/paper/calib_tables.py                         # Tables 28, 29, 31 (calibration column), 32, 34 (calibration rows)
 python scripts/paper/steer_transfer.py                       # Tables 30, 34 (ToM test)
 python scripts/paper/at4g_tables.py                          # Tables 35, 36 (talk rows): training to fail by age
+python scripts/paper/text_trace_talk.py                      # Appendix F.6: talk under the text intervention (sentence / ability lines)
 python scripts/paper/review_trace_answer.py                  # Table 38: does the answer follow the trace (Gemini judge)
 python scripts/paper/random_draws.py                         # Table 39: r and each random draw
 python scripts/paper/review1118_pooled.py                    # Table 40: r against the random draws, pooled

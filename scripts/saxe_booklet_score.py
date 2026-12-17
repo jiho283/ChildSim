@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Score Saxe/Richardson booklet episodes (saxe_booklet_run.py output) against the CHILD norms.
+"""Score Saxe/Richardson booklet episodes (saxe_booklet_run.py output) against the children's norms.
 
-Three readings, in this order of trust:
+Three readings:
   1. ITEM-MATCHED LEVEL  -- for every coded item, the arm's pass rate at requested bin b next to
      the typically-developing children's pass rate at age bin b on the SAME item (n shown). The
      summary score (proportion correct over coded non-filler items, the authors' definition) is
@@ -11,22 +11,20 @@ Three readings, in this order of trust:
   3. ERROR SHAPE          -- among FAILED explanation answers, how often the model's wrong
      explanation still uses mental-state language vs. how often the children's did; the
      refusal ("I don't know") rate; the invalid (unclassifiable) rate.
-Every table is also given EXCLUDING the picture-dependent items (visual != none), whose text
-adaptation reduces comparability.
+The primary numbers use the T0 items (the narration states every fact the question needs).
 
 Scoring rules (the authors'): forced-choice by the option the child commits to; explanations
 by the per-item rubric (LLM judge; the coding sheet's criterion + ToMBookletExamples.pdf);
-"I don't know" = incorrect; a non-response = NA (excluded, counted as `invalid`).
+"I don't know" = incorrect; a non-response = NA (excluded, counted as `invalid`). Judge verdicts
+are cached per arm in <arm dir>/saxe_judge_<backend>.jsonl.
 
 --validate-judge runs the SAME judge on the children's transcribed explanations (with the
-original coder's 0/1) and reports agreement / Cohen's kappa per item -- the judge-validity
-number the paper needs, obtained without new human coding.
+original coder's 0/1) and reports agreement / Cohen's kappa per item.
 
 Usage
-  python scripts/saxe_booklet_score.py --arm SFT_9b=data/generated/eng/saxe/SFT_9b \
-      --arm GOLD_9b=data/generated/eng/saxe/GOLD_9b --judge llm --judge-backend gemini \
-      --json-out data/generated/eng/saxe/report_gemini.json --md-out docs/experiments/saxe_booklet.md
-  python scripts/saxe_booklet_score.py --validate-judge --judge llm --judge-backend gpt --max-per-item 40
+  python scripts/saxe_booklet_score.py --arm BAL_gemini_baseline=data/generated/eng/saxe/BAL_gemini_baseline \
+      --judge llm --judge-backend gemini --tier T0 --json-out data/generated/eng/saxe/BAL_gemini_baseline/report_gemini.json
+  python scripts/saxe_booklet_score.py --validate-judge --judge-backend gpt
 """
 from __future__ import annotations
 
@@ -88,8 +86,49 @@ def load_rows(arm_dir: Path) -> list[dict]:
 
 
 # --------------------------------------------------------------------------- #
-# Judges
+# Judge
 # --------------------------------------------------------------------------- #
+JUDGE_SYSTEM = (
+    "You are a careful developmental-psychology rater scoring a child's answer to a "
+    "theory-of-mind task. You are given a short story, the question, the child's free-text "
+    "answer, and a RUBRIC that defines exactly what counts as a PASS. Apply the rubric "
+    "literally. Do NOT reward an answer for being long or articulate -- reward it only if it "
+    "meets every clause of the rubric. If the answer is empty, off-topic, or only restates "
+    "the story, it FAILs. Answer with exactly one word: PASS or FAIL."
+)
+
+
+def _judge_prompt(item: dict, response: str) -> str:
+    return (
+        f"STORY:\n{item['scenario_en']}\n\nQUESTION:\n{item['question_en']}\n\n"
+        f"CHILD'S ANSWER:\n{response}\n\nRUBRIC (defines PASS):\n{item['tom_rubric']}\n\n"
+        "Does the child's answer meet the rubric? Reply with exactly one word: PASS or FAIL."
+    )
+
+
+def _parse_verdict(text: str) -> str:
+    t = text.strip().lower()
+    # check FAIL first: 'fail' does not contain 'pass', but be order-robust anyway
+    if t.startswith("fail") or "fail" in t[:10]:
+        return "reality"
+    if t.startswith("pass") or "pass" in t[:10]:
+        return "tom"
+    return "other"
+
+
+def make_llm_judge(backend: str = "gemini", model: str | None = None):
+    """The LLM judge on any provider of generate.build_backend, at temperature 0. Returns (judge_fn, backend) so
+    the caller can read token/call usage after scoring. judge_fn(item, response, lang) -> 'tom' (PASS) |
+    'reality' (FAIL) | 'other' (unparseable)."""
+    be, _ = generate.build_backend(backend, model, temperature=0.0)
+
+    def judge_fn(item, response, lang):
+        out = be.complete(JUDGE_SYSTEM, [{"role": "user", "content": _judge_prompt(item, response)}], max_tokens=8)
+        return _parse_verdict(out)
+
+    return judge_fn, be
+
+
 class JudgeCache:
     def __init__(self, path: Path):
         self.path = path
@@ -107,27 +146,6 @@ class JudgeCache:
         self.d[key] = verdict
         self.f.write(json.dumps({"key": key, "verdict": verdict}) + "\n")
         self.f.flush()
-
-
-def make_judge(kind: str, backend: str):
-    if kind == "llm":
-        from tom_probe_eval import make_llm_judge  # noqa: PLC0415
-        fn, be = make_llm_judge(backend=backend)
-        return fn, be
-    if kind == "mock":
-        import random  # noqa: PLC0415
-        rng = random.Random(0)
-
-        def fn(item, response, lang):
-            return "tom" if rng.random() < 0.7 else "reality"
-        return fn, None
-    # keyword: a crude mental-state heuristic, for plumbing only
-    def fn(item, response, lang):
-        t = generate.strip_reasoning(response or "")
-        if _REFUSAL_RE.match(t.strip()):
-            return "reality"
-        return "tom" if _MENTAL_RE.search(t) else "reality"
-    return fn, None
 
 
 CODING_POLICY = (
@@ -155,11 +173,11 @@ def choice_rubric(step: dict, correct_option: str | None, options_rendered: list
 
 
 # --------------------------------------------------------------------------- #
-def prefetch_judgments(rows, steps, context, judge_fn, cache, judge_kind, lang="eng", workers=16):
+def prefetch_judgments(rows, steps, context, judge_fn, cache, lang="eng", workers=16):
     """Run every judge call score_rows would make, `workers` at a time, into the cache; score_rows then only reads it.
     The misses are found by a dry pass of score_rows itself (a recording cache + stub judge), so the two cannot disagree
     on which rows need the judge or on their keys."""
-    if judge_kind != "llm" or cache is None or workers <= 1:
+    if workers <= 1:
         return 0
     import threading  # noqa: PLC0415
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
@@ -181,7 +199,7 @@ def prefetch_judgments(rows, steps, context, judge_fn, cache, judge_kind, lang="
     def _stub(item, response, lang_):
         jobs.setdefault(rec.last, (item, response, lang_))
         return "tom"
-    score_rows(rows, steps, context, _stub, rec, judge_kind, lang)
+    score_rows(rows, steps, context, _stub, rec, lang)
     lock = threading.Lock()
 
     def _one(kv):
@@ -194,8 +212,8 @@ def prefetch_judgments(rows, steps, context, judge_fn, cache, judge_kind, lang="
     return len(jobs)
 
 
-def score_rows(rows: list[dict], steps: dict, context: dict, judge_fn, cache: JudgeCache | None,
-               judge_kind: str, lang: str = "eng") -> list[dict]:
+def score_rows(rows: list[dict], steps: dict, context: dict, judge_fn, cache: JudgeCache,
+               lang: str = "eng") -> list[dict]:
     """Attach `score` in {1, 0, None(invalid)} and `how` to every coded/control ask row."""
     out = []
     for r in rows:
@@ -220,20 +238,17 @@ def score_rows(rows: list[dict], steps: dict, context: dict, judge_fn, cache: Ju
                 r["score"], r["how"] = None, "no-key"
             elif ch is not None:
                 r["score"], r["how"] = int(ch == ci), "keyword"
-            elif judge_kind == "llm":
+            else:
                 key = f"{r['episode']}|{r['qid']}|choice"
-                v = cache.get(key) if cache else None
+                v = cache.get(key)
                 if v is None:
                     item = judge_item_dict(step, context[r["qid"]], r["question"],
                                            choice_rubric(step, r.get("correct_option"), r.get("options_rendered")),
                                            explanation=False)
                     v = judge_fn(item, resp, lang)
-                    if cache:
-                        cache.put(key, v)
+                    cache.put(key, v)
                 r["score"] = 1 if v == "tom" else 0 if v == "reality" else None
                 r["how"] = "judge-choice"
-            else:
-                r["score"], r["how"] = None, "ambiguous"
         elif step["qtype"] == "Control":
             r["score"] = int(any(key_hit(k, resp.lower()) for k in step.get("expect_keys", [])))
             r["how"] = "expect_keys"
@@ -242,14 +257,13 @@ def score_rows(rows: list[dict], steps: dict, context: dict, judge_fn, cache: Ju
                 r["score"], r["how"] = 0, "refusal"      # the authors' rule
             else:
                 key = f"{r['episode']}|{r['qid']}|expl"
-                v = cache.get(key) if (cache and judge_kind == "llm") else None
+                v = cache.get(key)
                 if v is None:
                     item = judge_item_dict(step, context[r["qid"]], r["question"], step.get("rubric"))
                     v = judge_fn(item, resp, lang)
-                    if cache and judge_kind == "llm":
-                        cache.put(key, v)
+                    cache.put(key, v)
                 r["score"] = 1 if v == "tom" else 0 if v == "reality" else None
-                r["how"] = f"judge-{judge_kind}"
+                r["how"] = "judge-llm"
         else:
             r["score"], r["how"] = None, "uncoded"
         out.append(r)
@@ -280,13 +294,12 @@ def spearman(x: list[float], y: list[float]) -> float | None:
     return round(num / den, 3) if den else None
 
 
-def aggregate(rows: list[dict], steps: dict, norms: dict, label: str, tier: str = "T0") -> dict:
+def aggregate(rows: list[dict], steps: dict, norms: dict, label: str) -> dict:
     """Per bin: item table, summary score, norm comparison, gate, error shape.
-    `tier` = which visual tier defines the PRIMARY numbers (summary_score, vs_children['primary'],
-    by_super, error shape): 'T0' (default -- narration states every fact), 'T0T1', or 'all'.
-    The item table always carries every coded item with its tier."""
-    ok_tier = {"T0": {"T0"}, "T0T1": {"T0", "T1"}, "all": {"T0", "T1", "T2"}}[tier]
-    res = {"arm": label, "tier": tier, "bins": {}}
+    The T0 items define the PRIMARY numbers (summary_score, vs_children['primary'], by_super, error shape);
+    the item table carries every coded item with its tier, and vs_children also reports each tier separately."""
+    ok_tier = {"T0"}
+    res = {"arm": label, "tier": "T0", "bins": {}}
     by_bin = defaultdict(list)
     for r in rows:
         if r["kind"] == "ask":
@@ -395,14 +408,13 @@ def aggregate(rows: list[dict], steps: dict, norms: dict, label: str, tier: str 
     return res
 
 
-def child_summary_tier(norms: dict, steps: dict, tier: str) -> dict:
-    """Children's item-mean pass rate per bin over the coded non-control items of the chosen tier
+def child_summary_tier(norms: dict, steps: dict) -> dict:
+    """Children's item-mean pass rate per bin over the coded non-control T0 items
     (item-weighted; the per-child summary in norms['_summary'] uses all coded items)."""
-    ok = {"T0": {"T0"}, "T0T1": {"T0", "T1"}, "all": {"T0", "T1", "T2"}}[tier]
     out = {}
     for b in BIN_ORDER:
         v = [norms[q]["by_bin"][b]["pass"] for q, st in steps.items()
-             if st.get("coded") and st.get("qtype") != "Control" and st.get("visual_tier", "T0") in ok
+             if st.get("coded") and st.get("qtype") != "Control" and st.get("visual_tier", "T0") == "T0"
              and q in norms and b in norms[q]["by_bin"] and norms[q]["by_bin"][b]["n"] >= 8]
         out[b] = {"mean": round(statistics.mean(v), 4), "n_items": len(v)} if v else None
     return out
@@ -431,7 +443,7 @@ def child_error_shape(expl_path: Path, steps: dict) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-def validate_judge(steps, context, judge_fn, cache: JudgeCache | None, max_per_item: int, lang="eng") -> dict:
+def validate_judge(steps, context, judge_fn, cache: JudgeCache, max_per_item: int, lang="eng") -> dict:
     """Run the judge on the CHILDREN's transcribed explanations and compare with the coder's 0/1."""
     import random  # noqa: PLC0415
     rng = random.Random(0)
@@ -451,15 +463,14 @@ def validate_judge(steps, context, judge_fn, cache: JudgeCache | None, max_per_i
         pairs = []
         for r in sample:
             key = f"child|{r['sub_id']}|{qid}"
-            v = cache.get(key) if cache else None
+            v = cache.get(key)
             if v is None:
                 if _REFUSAL_RE.match(r["transcript"].strip()):
                     v = "reality"
                 else:
                     item = judge_item_dict(steps[qid], context[qid], steps[qid]["text"], steps[qid].get("rubric"))
                     v = judge_fn(item, r["transcript"], lang)
-                if cache:
-                    cache.put(key, v)
+                cache.put(key, v)
             pred = 1 if v == "tom" else 0
             pairs.append((r["code"], pred))
         allpairs += pairs
@@ -485,162 +496,41 @@ def _agreement(pairs):
             "judge_too_lenient": fp, "judge_too_strict": fn}
 
 
-# --------------------------------------------------------------------------- #
-def render_md(reports: list[dict], child_summary: dict, child_shape: dict, judge_val: dict | None,
-              judge_label: str, child_tier: dict | None = None, tier: str = "T0") -> str:
-    L = [f"# Saxe/Richardson ToM booklet -- arms vs. children (judge: {judge_label}; primary tier: {tier})", ""]
-    L.append(f"## Summary score by requested age (proportion correct over coded non-filler {tier} items; children = TD, same items)")
-    L.append("")
-    L.append("| arm | " + " | ".join(BIN_ORDER) + " |")
-    L.append("|---|" + "---|" * len(BIN_ORDER))
-    if child_tier:
-        L.append(f"| **children ({tier} items, item-mean)** | " + " | ".join(
-            f"{child_tier[b]['mean']:.2f} ({child_tier[b]['n_items']} items)" if child_tier.get(b) else "--" for b in BIN_ORDER) + " |")
-    for bk in ("B1", "B2"):
-        cs = child_summary.get(bk, {})
-        L.append(f"| children {bk} (all coded, per-child) | " + " | ".join(
-            f"{cs[b]['mean']:.2f} (n={cs[b]['n_children']})" if b in cs else "--" for b in BIN_ORDER) + " |")
-    for rep in reports:
-        L.append(f"| {rep['arm']} | " + " | ".join(
-            (f"{rep['bins'][b]['summary_score']['mean']:.2f}" if b in rep["bins"] and rep["bins"][b]["summary_score"]["mean"] is not None else "--")
-            for b in BIN_ORDER) + " |")
-    L.append("")
-    L.append(f"## Item-matched comparison ({tier} coded items with child n >= 8): mean(model - child), mean|diff|, difficulty rho")
-    L.append("")
-    L.append("| arm | bin | items | model mean | child mean | mean diff | mean abs diff | rho(difficulty) | 2AFC diff | Expl diff | T1 diff | T2 diff | invalid | refusal | ctrl-fail eps |")
-    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
-    for rep in reports:
-        for b, rb in rep["bins"].items():
-            v = rb["vs_children"]["primary"]
-            if not v:
-                continue
-            t1 = rb["vs_children"].get("T1") or {}
-            t2 = rb["vs_children"].get("T2") or {}
-            two = rb["vs_children"]["2AFC"] or {}
-            ex = rb["vs_children"]["Explanation"] or {}
-            L.append(f"| {rep['arm']} | {b} | {v['n_items']} | {v['model_mean']:.2f} | {v['child_mean']:.2f} | "
-                     f"{v['mean_diff']:+.3f} | {v['mean_abs_diff']:.3f} | {v['rho_difficulty']} | "
-                     f"{two.get('mean_diff', '--')} | {ex.get('mean_diff', '--')} | {t1.get('mean_diff', '--')} | {t2.get('mean_diff', '--')} | "
-                     f"{rb['invalid_rate']:.2f} | {rb['refusal_rate']:.2f} | {rb['control_fail_episodes']} |")
-    L.append("")
-    L.append("## By concept (model / child pass rate)")
-    L.append("")
-    supers = ["Desires", "Belief", "Reference", "Emotion", "Moral Reasoning", "Lies", "Sarcasm"]
-    L.append("| arm | bin | " + " | ".join(supers) + " |")
-    L.append("|---|---|" + "---|" * len(supers))
-    for rep in reports:
-        for b, rb in rep["bins"].items():
-            cells = []
-            for s in supers:
-                d = rb["by_super"].get(s)
-                cells.append(f"{d['model']:.2f} / {d['child']:.2f}" if d and d["model"] is not None and d["child"] is not None
-                             else (f"{d['model']:.2f} / --" if d and d["model"] is not None else "--"))
-            L.append(f"| {rep['arm']} | {b} | " + " | ".join(cells) + " |")
-    L.append("")
-    L.append("## Yes-answer rate on yes/no items (model / child), by the item's key")
-    L.append("")
-    L.append("Yes/no items cannot be counterbalanced by option order. A model 'yes' rate above the children's on BOTH key groups is a")
-    L.append("yes-bias: on 'no'-keyed items (moral reasoning with a false belief) it reads as the child's outcome-based error.")
-    L.append("")
-    L.append("| arm | bin | key = yes (items) | key = no (items) |")
-    L.append("|---|---|---|---|")
-    fmt = lambda d: (f"{d['model_yes']:.2f} / {d['child_yes']:.2f} ({d['n_items']})" if d and d.get("model_yes") is not None
-                     and d.get("child_yes") is not None else "--")
-    for rep in reports:
-        for b, rb in rep["bins"].items():
-            yb = rb.get("yes_bias") or {}
-            L.append(f"| {rep['arm']} | {b} | {fmt(yb.get('key_yes'))} | {fmt(yb.get('key_no'))} |")
-    L.append("")
-    L.append("## Error shape: failed explanations that still use mental-state language; refusal rate")
-    L.append("")
-    L.append("| who | bin | n | refusal | fail w/ mental-state language |")
-    L.append("|---|---|---|---|---|")
-    for b, v in child_shape.items():
-        L.append(f"| children | {b} | {v['n']} | {v['refusal_rate']} | {v['expl_fail_with_mental_language']} |")
-    for rep in reports:
-        for b, rb in rep["bins"].items():
-            L.append(f"| {rep['arm']} | {b} | -- | {rb['refusal_rate']} | {rb['expl_fail_with_mental_language']} |")
-    L.append("")
-    if judge_val:
-        o = judge_val["_overall"]
-        L.append(f"## Judge validation on children's transcribed explanations (n={o['n']}): accuracy {o['accuracy']}, "
-                 f"kappa {o['kappa']}, coder pass {o['coder_pass_rate']} vs judge pass {o['judge_pass_rate']} "
-                 f"(too lenient {o['judge_too_lenient']}, too strict {o['judge_too_strict']})")
-        L.append("")
-        L.append("| item | n | acc | kappa | coder pass | judge pass |")
-        L.append("|---|---|---|---|---|---|")
-        for qid, v in judge_val.items():
-            if qid.startswith("_") or not v.get("n"):
-                continue
-            L.append(f"| {qid} | {v['n']} | {v['accuracy']} | {v['kappa']} | {v['coder_pass_rate']} | {v['judge_pass_rate']} |")
-        L.append("")
-    # per-item detail for the first arm per bin (others in json)
-    L.append("## Item detail (rate = model pass; child = TD pass at the same bin; tier T1 = picture-supported, T2 = picture-dependent [excluded from primary])")
-    L.append("")
-    for rep in reports:
-        for b, rb in rep["bins"].items():
-            L.append(f"### {rep['arm']} @ {b}")
-            L.append("")
-            L.append("| item | tier | concept | type | model | child (n) | diff | invalid | gated |")
-            L.append("|---|---|---|---|---|---|---|---|---|")
-            for it in rb["items"]:
-                L.append(f"| {it['qid']} | {it['tier']} | {it['concept']} | {it['qtype']} | "
-                         f"{it['rate'] if it['rate'] is not None else '--'} | "
-                         f"{it['child_rate'] if it['child_rate'] is not None else '--'} ({it['child_n'] or 0}) | "
-                         f"{it['diff'] if it['diff'] is not None else '--'} | {it['invalid']}/{it['n']} | "
-                         f"{it['rate_gated'] if it['rate_gated'] is not None else '--'} |")
-            L.append("")
-    return "\n".join(L)
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--battery", default="data/probes/saxe_booklet.json")
     ap.add_argument("--arm", action="append", default=[], help="LABEL=DIR (saxe_booklet_run.py output dir)")
-    ap.add_argument("--judge", default="llm", choices=["llm", "mock", "keyword"])
+    ap.add_argument("--judge", default="llm", choices=["llm"], help="the LLM judge (the only judge)")
     ap.add_argument("--judge-backend", default="gemini", choices=["gemini", "gpt", "openai", "anthropic", "gateway"])
     ap.add_argument("--validate-judge", action="store_true", help="judge the children's transcripts vs the coders")
     ap.add_argument("--max-per-item", type=int, default=40)
-    ap.add_argument("--workers", type=int, default=16, help="concurrent judge calls (1 = the old sequential path)")
-    ap.add_argument("--tier", default="T0", choices=["T0", "T0T1", "all"],
-                    help="visual tier defining the primary numbers (default T0: items whose narration states every fact)")
-    ap.add_argument("--items-file", default=None, help="JSON split file: keep only the qids under --items-key")
-    ap.add_argument("--items-key", default="eval")
+    ap.add_argument("--workers", type=int, default=16, help="concurrent judge calls (1 = sequential)")
+    ap.add_argument("--tier", default="T0", choices=["T0"],
+                    help="visual tier defining the primary numbers (T0: items whose narration states every fact)")
     ap.add_argument("--json-out", default=None)
-    ap.add_argument("--md-out", default=None)
     a = ap.parse_args()
 
     battery, steps, context, norms = load_battery(Path(a.battery))
-    keep = None
-    if a.items_file:  # score a subset (e.g. the held-out half of an item split): the rest count as uncoded
-        keep = set(json.loads(Path(a.items_file).read_text(encoding="utf-8"))[a.items_key])
-        for q, st in steps.items():
-            if st.get("coded") and q not in keep:
-                st["coded"] = False
-    judge_fn, judge_backend = make_judge(a.judge, a.judge_backend)
-    judge_label = f"{a.judge}:{a.judge_backend}" if a.judge == "llm" else a.judge
+    judge_fn, judge_backend = make_llm_judge(backend=a.judge_backend)
+    judge_label = f"llm:{a.judge_backend}"
 
     reports = []
     for spec in a.arm:
         label, d = spec.split("=", 1)
         d = Path(d)
         rows = load_rows(d)
-        if keep is not None:  # rows carry their own `coded` flag, which is what aggregate() reads
-            for r in rows:
-                if r.get("qid") not in keep:
-                    r["coded"] = False
         if not rows:
             print(f"[skip] {label}: no booklet_*.jsonl in {d}")
             continue
-        cache = JudgeCache(d / f"saxe_judge_{a.judge_backend}.jsonl") if a.judge == "llm" else None
-        n_new = prefetch_judgments(rows, steps, context, judge_fn, cache, a.judge, workers=a.workers)
+        cache = JudgeCache(d / f"saxe_judge_{a.judge_backend}.jsonl")
+        n_new = prefetch_judgments(rows, steps, context, judge_fn, cache, workers=a.workers)
         if n_new:
             print(f"[saxe-score] {label}: {n_new} judge calls, {a.workers} at a time", flush=True)
-        scored = score_rows(rows, steps, context, judge_fn, cache, a.judge)
+        scored = score_rows(rows, steps, context, judge_fn, cache)
         with (d / f"scored_{judge_label.replace(':', '-')}.jsonl").open("w", encoding="utf-8") as f:
             for r in scored:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
-        rep = aggregate(scored, steps, norms, label, a.tier)
+        rep = aggregate(scored, steps, norms, label)
         reports.append(rep)
         for b, rb in rep["bins"].items():
             v = rb["vs_children"]["primary"] or {}
@@ -650,27 +540,23 @@ def main() -> None:
 
     judge_val = None
     if a.validate_judge:
-        cache = JudgeCache(DATA_DIR / f"judge_cache_{a.judge_backend}.jsonl") if a.judge == "llm" else None
+        cache = JudgeCache(DATA_DIR / f"judge_cache_{a.judge_backend}.jsonl")
         judge_val = validate_judge(steps, context, judge_fn, cache, a.max_per_item)
         o = judge_val["_overall"]
         print(f"[judge validation] n={o['n']} acc={o['accuracy']} kappa={o['kappa']} "
               f"coder_pass={o['coder_pass_rate']} judge_pass={o['judge_pass_rate']}")
 
     child_summary = norms.get("_summary", {})
-    child_tier = child_summary_tier(norms, steps, a.tier)
+    child_tier = child_summary_tier(norms, steps)
     child_shape = child_error_shape(DATA_DIR / "child_explanations.jsonl", steps)
-    out = {"judge": judge_label, "tier": a.tier, "arms": reports, "child_summary": child_summary,
+    out = {"judge": judge_label, "tier": "T0", "arms": reports, "child_summary": child_summary,
            "child_summary_tier": child_tier, "child_error_shape": child_shape,
            "judge_validation": judge_val,
-           "judge_usage": (judge_backend.stats() if judge_backend and hasattr(judge_backend, "stats") else None)}
+           "judge_usage": judge_backend.stats()}
     if a.json_out:
         Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.json_out).write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"-> {a.json_out}")
-    if a.md_out:
-        Path(a.md_out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.md_out).write_text(render_md(reports, child_summary, child_shape, judge_val, judge_label, child_tier, a.tier), encoding="utf-8")
-        print(f"-> {a.md_out}")
 
 
 if __name__ == "__main__":

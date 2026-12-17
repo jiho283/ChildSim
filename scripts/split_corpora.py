@@ -1,33 +1,16 @@
 #!/usr/bin/env python3
-"""Build the v2 TRAIN/TEST split: disjoint by CORPUS, then capped per child.
+"""Split the extracted utterances into TEST and TRAIN by CORPUS, then cap them per child.
 
-Two decisions, both measured rather than assumed.
+**Why split by corpus.** With age held fixed, MLU differs between corpora by 2.81 words at 4-5y and
+2.69 at 5-6y, while a year of age adds +0.06 words at 4->5y. A corpus-disjoint split keeps lab,
+register, transcription convention and era off both sides, so "trained on X, evaluated on Y" is not
+circular. `9-10` has only two corpora (OCSC, HSLLD), so that bin is single-corpus on each side.
 
-**Why split by corpus.** With age fully controlled, MLU differs between corpora by 2.81 words at
-4-5y and 2.69 at 5-6y, while one whole year of age buys +0.06 at 4->5y (see
-`scripts/mlu_growth.py` and docs/data/mlu.md). So an MLU *level* comparison across
-datasets measures the lab, not the age -- and the metric that survives is the *slope inside one
-corpus*, which has already differenced the corpus away. A corpus-disjoint split cannot bias such
-a comparison, and it is the only split that keeps "trained on X, evaluated on Y" non-circular:
-no corpus, and therefore no lab, register, transcription convention or era, appears on both
-sides. The cost is that `9-10` has only two corpora in the whole pool (OCSC, HSLLD), so that bin
-is single-corpus on each side no matter what; `11-12` is empty everywhere.
+**Why cap per child.** Utterances are capped per (child, bin) at 200 on the TEST side and 500 on the
+TRAIN side, so that a few longitudinal children do not dominate an age.
 
-**Why cap per child.** A norm band is `mean +/- SD across children`, so it needs children, not
-utterances. Measured on the v1 TEST set: one child's MLU is within 0.16-0.26 words of its
-full-data value at 100 utterances and 0.11-0.15 at 200 (band SDs are 0.5-0.87), and the band
-mean/SD is within 0.06/0.05 at 60 children and 0.04/0.03 at 100. The v1 TEST set carries
-307-492 utterances per child -- three to five times what the band can use. Capping TEST at 200
-per child per bin therefore costs almost no precision and hands the budget back to TRAIN.
-TRAIN is capped at 500 because its own problem is the opposite: seven children supplied half of
-the raw `2-3` bin, and a per-child cap is what removes that skew (see balance_train.py).
-
-Nothing is deleted: v1 (`data/processed_v1/`, `data/processed_v1_train/`) is untouched, and v2 is
-written beside it so both can be reported.
-
-  python scripts/split_corpora.py                    # v2 with the manifest below
-  python scripts/split_corpora.py --dry-run
-  python scripts/split_corpora.py --test-cap 100 --train-cap 500 --out-dir data/processed_v2b
+  python scripts/split_corpora.py --paper            # -> data/processed_v3/{test,train}/eng
+  python scripts/split_corpora.py --paper --dry-run
 """
 from __future__ import annotations
 
@@ -41,9 +24,7 @@ from paths import PROCESSED_DIR, PROCESSED_TRAIN_DIR, SPLIT_DIR  # noqa: E402
 from pathlib import Path
 
 BIN_ORDER = ["2-3", "4", "5-6", "7-8", "9-10", "11-12"]
-# Stage-1 dirs. Since the 2026-09-08 promotion these hold TASK-FILTERED extractions
-# (extract_childes drops task/monologue turns by default), so the default chain
-# extract -> split -> compute_norms reproduces the production v3 band set.
+# the extract_childes.py outputs (task-filtered by default)
 SRC_DIRS = [f"{PROCESSED_DIR}/eng", f"{PROCESSED_TRAIN_DIR}/eng"]
 
 # ---------------------------------------------------------------------------- #
@@ -162,8 +143,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", nargs="*", default=SRC_DIRS)
-    ap.add_argument("--out-dir", default=SPLIT_DIR,
-                    help="default is the promoted v3 split (scripts/paths.py)")
+    ap.add_argument("--out-dir", default=SPLIT_DIR)
     ap.add_argument("--lang", default="eng")
     ap.add_argument("--test-cap", type=int, default=200,
                     help="max utterances per (child, bin) on the TEST side")

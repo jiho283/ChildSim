@@ -1,12 +1,12 @@
 <title>Child Talk Study</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400&display=swap">
 <style>
 :root{
   color-scheme:light;
   --bg:#f7f8f6; --card:#ffffff; --ink:#17191c; --ink-2:#4d525a; --ink-3:#7c818a; --rule:#dfe2e0;
   --accent:#2f6f5e; --accent-soft:#e3f0ec; --adult:#eef0f3; --child:#fff4e0; --peer:#efe9f7; --warn:#8a5a00; --checkbg:#fff1c7;
-  --sans:"IBM Plex Sans","IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   color-scheme:dark;
@@ -55,8 +55,6 @@ select{font:inherit;padding:8px;border-radius:8px;border:1px solid var(--rule);b
 fieldset.roles{border:0;margin:0;padding:0}
 fieldset.roles legend{padding:0;margin-bottom:4px}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.lang{display:flex;gap:6px}.lang button{padding:6px 10px;font-size:14px}
-.gloss{font-size:14px;color:var(--ink-3);margin-top:1px}
 .nav{display:flex;justify-content:space-between;gap:12px}.nav button{padding:8px 14px;font-size:14px}
 .hint{font-size:14px;color:var(--accent)}
 .check{margin:0;font-size:17px;font-weight:700;color:var(--ink);background:var(--checkbg);border:2px solid var(--warn);border-radius:8px;padding:12px 14px}
@@ -74,90 +72,48 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
 <script>
 (function(){
   const ITEMS = JSON.parse(document.getElementById("items").textContent);
-  // null = the claude.ai build (claude.ai db, signed-in account id); else the standalone web build:
-  // {endpoint: Google Apps Script URL that appends rows to a sheet, code: completion code} -- no account needed
+  // {endpoint: Google Apps Script URL that appends rows to a sheet (apps_script.gs), code: completion code}
   const WEB = JSON.parse(document.getElementById("web").textContent);
-  // null, or build_plans.py's fixed per-rater item lists {raters, plans: [[item id, ...], ...]}; a rater gets slot s and
-  // sees plans[s % raters]. The web build asks the Apps Script for the slot (fewest finished raters first); otherwise,
-  // or if that fails, the slot is a hash of the rater id.
+  // build_plans.py's fixed per-rater item lists {raters, plans: [[item id, ...], ...]}; a rater gets slot s and sees
+  // plans[s % raters]. The page asks the Apps Script for the slot (fewest finished raters first); if that fails, the slot
+  // is a hash of the rater id.
   const PLANS = JSON.parse(document.getElementById("plans").textContent);
-  const PER = {1: 3, 2: 2, 3: 2, 4: 1, 5: 4};   // task 3 is not in the study (2026-11-08); tasks 4-5 are shown as parts 3-4   // items per cell and rater: (simulator x age) / (source x age) / (simulator x age pair) x3
-  // UI text only. The conversations stay in their original English: translating them would change the very forms
-  // (length, grammar, words) raters judge age and realism from.
+  // tasks 1, 2, 4, 5 are shown as parts 1-4
   const T = {
-    en: {
-      title: "Child Talk Study", loading: "Loading…",
-      signin: "Please open this page from claude.ai while signed in. Answers cannot be saved here.",
-      loadfail: "The study could not load your saved answers. Please reload the page.",
-      savefail: "Your answer could not be saved. Please reload the page and continue; answers saved so far are kept.",
-      noaccess: "We could not save your answers from this account. Please ask the study organizer for contributor access.",
-      intro1: "This study asks how well people can recognize the way real children talk. You will read short pieces of conversations between children (aged 4 to 10) and adults. Some children's lines were written by computer programs, the others were said by real children.",
-      intro2: "Four short parts, about 30 minutes; you can stop and come back, your answers are kept. Part 1: you are told the child's age and see two possible next replies — pick the one the real child said. Part 2: you see a short conversation and guess whether the child is 4–6 or 7–10. Part 3: you see what two children of different ages said in conversations with a parent and pick the older one. Part 4: two children of different ages heard the same short story and answered two questions about it — pick the older one. Throughout, you are not choosing the best-written answer: in parts 1–2, go by what a real child of that age would say; in parts 3–4, only decide who seems older.",
-      intro3: "The conversations are in English, from public research recordings (CHILDES). Capitals and punctuation were added the same way to every line, real or not, so they are not a clue.",
-      role: "Which of these describe you? Select all that apply.", choose: "Choose one…",
-      roles: ["Parent of a child aged 3–10", "Preschool or school teacher", "Speech-language therapist", "Other regular contact with young children", "None of these"],
-      degree: "What is your highest degree?", degrees: ["Bachelor's degree or lower", "Master's degree", "Doctorate (PhD or equivalent)"],
-      field: "What is the field of your highest degree?", fields: ["Developmental psychology", "Educational psychology", "Cognitive psychology", "Other psychology", "Linguistics or speech-language science", "Education", "Other field"],
-      eng: "How well do you read English?", engs: ["Native or near-native", "Fluent", "Comfortable with everyday conversation", "Limited"],
-      consent: "I agree to take part. My answers are stored with an anonymous account id, used only for this research, and I can stop at any time.",
-      consentWeb: "I agree to take part. My answers are stored with an anonymous random id (no name or email), used only for this research, and I can stop at any time.",
-      code: c => `Your completion code: ${c}`, backProlific: "Return to Prolific",
-      start1: "Start part 1", agePre: "This child is ", soFar: "The conversation so far:",
-      which: "One of these two replies is what the real child said next. Which one? Do not pick the better-written reply; pick the one a real child of this age would say.", reply: "Reply ",
-      pickA: "Reply A is the real child", pickB: "Reply B is the real child",
-      ages: {"4 years old": "4 years old", "5 or 6 years old": "5 or 6 years old", "7 or 8 years old": "7 or 8 years old", "9 or 10 years old": "9 or 10 years old"},
-      p2title: "Part 2 of 4", p2: "You will now see a short piece of a conversation between a child and an adult. You are not told the child's age: decide whether the child is 4–6 or 7–10 years old. You are not rating how good the conversation is, only how old the child seems. Go with your first impression.",
-      start2: "Start part 2", piece: "A piece of a conversation between a child and an adult:", howold: "How old is the child in this conversation?",
-      young: "4–6 years old", old: "7–10 years old", who: {Adult: "Adult", Child: "Child", "Other child": "Other child"},
-      checkLine: b => ` For this one, please choose “${b}”.`,
-      prev: "← Previous", nextq: "Next →", hint: "Your answer is saved. To change it, pick the other option.",
-      p3title: "(not used)", p3: "Two children of different ages were asked the same question by an adult. Judging from how each child answers, pick the older child.", start3: "Start part 3",
-      p4title: "Part 3 of 4", p4: "Below are things two different children said, each in their own conversation with a parent (the parent's lines are left out). Judging from how each child talks, pick the older child. You are not choosing whose lines are better written, only who seems older.", start4: "Start part 3",
-      p5title: "Part 4 of 4", p5: "An adult read the same short story to two children of different ages and asked them two questions about it. Judging from how each child answers, pick the older child. You are not choosing the better-written answer, only who seems older.", start5: "Start part 4", story: "The story:",
-      asked: "The adult asked:", olderQ: "Which child is older?", childL: "Child ", pickOA: "Child A is older", pickOB: "Child B is older",
-      thanks: "Thank you!", saved: "All your answers are saved. You can close this page.", recorded: n => `${n} answers recorded.`
-    },
-    ko: {
-      title: "아이 말 연구", loading: "불러오는 중…",
-      signin: "claude.ai에 로그인한 상태로 이 페이지를 열어 주세요. 여기서는 답을 저장할 수 없습니다.",
-      loadfail: "저장된 답을 불러오지 못했습니다. 페이지를 새로고침해 주세요.",
-      savefail: "답을 저장하지 못했습니다. 페이지를 새로고침한 뒤 이어서 해 주세요. 지금까지 저장된 답은 남아 있습니다.",
-      noaccess: "이 계정으로는 답을 저장할 수 없습니다. 연구 담당자에게 기여자(Contributor) 권한을 요청해 주세요.",
-      intro1: "이 연구는 사람들이 실제 아이의 말투를 얼마나 잘 알아보는지 알아봅니다. 4–10세 아이와 어른의 짧은 대화를 읽게 됩니다. 아이의 말 가운데 일부는 컴퓨터 프로그램이 쓴 것이고, 나머지는 실제 아이가 한 말입니다.",
-      intro2: "네 부분으로 되어 있고 30분 정도 걸립니다. 중간에 그만두었다가 다시 와도 답이 남아 있습니다. 1부: 아이의 나이를 알려 드리고 다음에 올 답 두 개를 보여 드립니다. 실제 아이가 한 답을 골라 주세요. 2부: 짧은 대화를 보고 아이가 4–6세인지 7–10세인지 골라 주세요. 3부: 나이가 다른 두 아이가 부모와 대화하며 한 말을 보고 더 나이 많은 아이를 골라 주세요. 4부: 나이가 다른 두 아이가 같은 짧은 이야기를 듣고 두 질문에 답했습니다. 더 나이 많은 아이를 골라 주세요. 어느 부분이든 잘 쓴 답을 고르는 것이 아닙니다. 1–2부는 그 나이의 실제 아이가 할 법한 말인지로, 3–4부는 누가 더 나이 많아 보이는지만으로 골라 주세요.",
-      intro3: "대화는 공개 연구 녹음 자료(CHILDES)의 영어 원문입니다. 대문자와 문장부호는 모든 줄에 같은 방식으로 붙였으므로 단서가 되지 않습니다. 각 줄 아래에 작은 글씨로 대화 맥락에 맞춘 한국어 직역을 붙였습니다. 직역은 끊기거나 틀린 말도 그대로 옮긴 참고용이니, 판단은 영어 원문을 기준으로 해 주세요.",
-      role: "다음 중 해당하는 것을 모두 고르세요.", choose: "하나를 고르세요…",
-      roles: ["3–10세 아이의 부모", "유치원·학교 교사", "언어치료사", "그 밖에 어린아이와 자주 만남", "해당 없음"],
-      degree: "최종 학위는 무엇인가요?", degrees: ["학사 이하", "석사", "박사"],
-      field: "최종 학위의 전공은 무엇인가요?", fields: ["발달심리학", "교육심리학", "인지심리학", "그 밖의 심리학", "언어학·언어병리학", "교육학", "그 밖의 분야"],
-      eng: "영어를 얼마나 잘 읽으시나요?", engs: ["원어민 또는 그에 가까움", "유창함", "일상 대화는 편하게 읽음", "제한적"],
-      consent: "참여에 동의합니다. 제 답은 익명 계정 id와 함께 저장되어 이 연구에만 쓰이며, 언제든 그만둘 수 있습니다.",
-      consentWeb: "참여에 동의합니다. 제 답은 이름·이메일 없이 무작위 익명 id와 함께 저장되어 이 연구에만 쓰이며, 언제든 그만둘 수 있습니다.",
-      code: c => `완료 코드: ${c}`, backProlific: "Prolific으로 돌아가기",
-      start1: "1부 시작", agePre: "이 아이는 ", soFar: "지금까지의 대화:",
-      which: "두 답 중 하나가 실제 아이가 다음에 한 말입니다. 어느 쪽일까요? 더 잘 쓴 답이 아니라, 이 나이의 실제 아이가 했을 법한 답을 골라 주세요.", reply: "답 ",
-      pickA: "답 A가 실제 아이", pickB: "답 B가 실제 아이",
-      ages: {"4 years old": "4살입니다", "5 or 6 years old": "5–6살입니다", "7 or 8 years old": "7–8살입니다", "9 or 10 years old": "9–10살입니다"},
-      p2title: "2부 (4부 중)", p2: "이제 아이와 어른의 짧은 대화를 보여 드립니다. 아이의 나이는 알려 드리지 않습니다. 아이가 4–6세인지 7–10세인지 골라 주세요. 대화가 잘 됐는지가 아니라 아이가 몇 살로 보이는지만 보시면 됩니다. 첫인상으로 답하시면 됩니다.",
-      start2: "2부 시작", piece: "아이와 어른의 대화 일부:", howold: "이 대화 속 아이는 몇 살일까요?",
-      young: "4–6세", old: "7–10세", who: {Adult: "어른", Child: "아이", "Other child": "다른 아이"},
-      checkLine: b => ` 이 문항에서는 “${b}”를 골라 주세요.`,
-      prev: "← 이전 문항", nextq: "다음 문항 →", hint: "답이 저장되어 있습니다. 바꾸려면 다른 쪽을 누르세요.",
-      p3title: "(사용 안 함)", p3: "나이가 다른 두 아이에게 어른이 같은 질문을 했습니다. 각 아이가 답하는 방식을 보고 더 나이 많은 아이를 골라 주세요.", start3: "3부 시작",
-      p4title: "3부 (4부 중)", p4: "서로 다른 두 아이가 각자 부모와 나눈 대화에서 한 말입니다(부모의 말은 뺐습니다). 말하는 방식을 보고 더 나이 많은 아이를 골라 주세요. 누구 말이 더 잘 쓰였는지가 아니라 누가 더 나이 많아 보이는지만 골라 주세요.", start4: "3부 시작",
-      p5title: "4부 (4부 중)", p5: "어른이 나이가 다른 두 아이에게 같은 짧은 이야기를 읽어 주고 두 가지를 물었습니다. 각 아이가 답하는 방식을 보고 더 나이 많은 아이를 골라 주세요. 더 잘 쓴 답이 아니라 누가 더 나이 많아 보이는지만 골라 주세요.", start5: "4부 시작", story: "이야기:",
-      asked: "어른의 질문:", olderQ: "어느 아이가 더 나이가 많을까요?", childL: "아이 ", pickOA: "아이 A가 더 나이 많음", pickOB: "아이 B가 더 나이 많음",
-      thanks: "감사합니다!", saved: "모든 답이 저장되었습니다. 페이지를 닫으셔도 됩니다.", recorded: n => `답 ${n}개가 기록되었습니다.`
-    }
+    title: "Child Talk Study", loading: "Loading…",
+    loadfail: "The study could not load your saved answers. Please reload the page.",
+    savefail: "Your answer could not be saved. Please reload the page and continue; answers saved so far are kept.",
+    intro1: "This study asks how well people can recognize the way real children talk. You will read short pieces of conversations between children (aged 4 to 10) and adults. Some children's lines were written by computer programs, the others were said by real children.",
+    intro2: "Four short parts, about 30 minutes; you can stop and come back, your answers are kept. Part 1: you are told the child's age and see two possible next replies — pick the one the real child said. Part 2: you see a short conversation and guess whether the child is 4–6 or 7–10. Part 3: you see what two children of different ages said in conversations with a parent and pick the older one. Part 4: two children of different ages heard the same short story and answered two questions about it — pick the older one. Throughout, you are not choosing the best-written answer: in parts 1–2, go by what a real child of that age would say; in parts 3–4, only decide who seems older.",
+    intro3: "The conversations are in English, from public research recordings (CHILDES). Capitals and punctuation were added the same way to every line, real or not, so they are not a clue.",
+    role: "Which of these describe you? Select all that apply.", choose: "Choose one…",
+    roles: ["Parent of a child aged 3–10", "Preschool or school teacher", "Speech-language therapist", "Other regular contact with young children", "None of these"],
+    degree: "What is your highest degree?", degrees: ["Bachelor's degree or lower", "Master's degree", "Doctorate (PhD or equivalent)"],
+    field: "What is the field of your highest degree?", fields: ["Developmental psychology", "Educational psychology", "Cognitive psychology", "Other psychology", "Linguistics or speech-language science", "Education", "Other field"],
+    eng: "How well do you read English?", engs: ["Native or near-native", "Fluent", "Comfortable with everyday conversation", "Limited"],
+    consent: "I agree to take part. My answers are stored with an anonymous random id (no name or email), used only for this research, and I can stop at any time.",
+    code: c => `Your completion code: ${c}`, backProlific: "Return to Prolific",
+    start1: "Start part 1", agePre: "This child is ", soFar: "The conversation so far:",
+    which: "One of these two replies is what the real child said next. Which one? Do not pick the better-written reply; pick the one a real child of this age would say.", reply: "Reply ",
+    pickA: "Reply A is the real child", pickB: "Reply B is the real child",
+    ages: {"4 years old": "4 years old", "5 or 6 years old": "5 or 6 years old", "7 or 8 years old": "7 or 8 years old", "9 or 10 years old": "9 or 10 years old"},
+    p2title: "Part 2 of 4", p2: "You will now see a short piece of a conversation between a child and an adult. You are not told the child's age: decide whether the child is 4–6 or 7–10 years old. You are not rating how good the conversation is, only how old the child seems. Go with your first impression.",
+    start2: "Start part 2", piece: "A piece of a conversation between a child and an adult:", howold: "How old is the child in this conversation?",
+    young: "4–6 years old", old: "7–10 years old", who: {Adult: "Adult", Child: "Child", "Other child": "Other child"},
+    checkLine: b => ` For this one, please choose “${b}”.`,
+    prev: "← Previous", nextq: "Next →", hint: "Your answer is saved. To change it, pick the other option.",
+    p4title: "Part 3 of 4", p4: "Below are things two different children said, each in their own conversation with a parent (the parent's lines are left out). Judging from how each child talks, pick the older child. You are not choosing whose lines are better written, only who seems older.", start4: "Start part 3",
+    p5title: "Part 4 of 4", p5: "An adult read the same short story to two children of different ages and asked them two questions about it. Judging from how each child answers, pick the older child. You are not choosing the better-written answer, only who seems older.", start5: "Start part 4", story: "The story:",
+    olderQ: "Which child is older?", childL: "Child ", pickOA: "Child A is older", pickOB: "Child B is older",
+    thanks: "Thank you!", saved: "All your answers are saved. You can close this page.", recorded: n => `${n} answers recorded.`
   };
-  let lang = "en";   // English only for the real study (user 2026-11-16): the Korean UI and glosses are kept in the code but never shown
-  const t = k => T[lang][k];
+  const t = k => T[k];
   const app = document.getElementById("app");
   let uid = null, answers = {}, plan = [], pos = 0, shownAt = 0, current = () => {};
 
   // storage: init() -> {uid, profile, answers}; profile(obj); answer(itemId, obj). Both throw on failure.
   const qs = new URLSearchParams(location.search);
-  const store = WEB ? (() => {
+  const store = (() => {
     const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
     const pid = qs.get("PROLIFIC_PID"), extra = {study: qs.get("STUDY_ID") || "", session: qs.get("SESSION_ID") || "", source: pid ? "prolific" : "link"};
@@ -177,20 +133,6 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
         const j = await r.json(); if (!j.ok || !Number.isInteger(j.slot)) throw new Error("no slot"); return j.slot;
       },
     };
-  })() : (() => {
-    let db = null, id = null;
-    return {
-      init: async () => {
-        db = await claude.use("db"); const user = await claude.use("user"); id = user ? await user.id() : null;
-        if (!db || !id) return null;
-        const prof = await db.doc(`responses/${id}`).get(), snap = await db.collection(`responses/${id}/answers`).get(), ans = {};
-        snap.docs.forEach(d => { const v = d.data(); ans[v.item] = {choice: v.choice, first: v.first_choice || v.choice, changes: v.changes || 0}; });
-        return {uid: id, profile: prof.exists ? prof.data() : null, answers: ans};
-      },
-      profile: o => db.doc(`responses/${id}`).set(o),
-      answer: (it, o) => db.doc(`responses/${id}/answers/${it}`).set(o),
-      slot: async () => { throw new Error("no slot server"); },
-    };
   })();
 
   const el = (tag, attrs = {}, kids = []) => {
@@ -199,52 +141,25 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
     for (const c of [].concat(kids)) if (c != null) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
     return e;
   };
-  function langBar(){
-    return null;   // English only (2026-11-16)
-    const mk = (code, label) => { const b = el("button", {type: "button", class: code === lang ? "" : "ghost", text: label, "aria-pressed": String(code === lang)});
-      b.onclick = () => { lang = code; document.documentElement.lang = code; try { localStorage.setItem("cts_lang", code); } catch (e) {} current(); }; return b; };
-    return el("div", {class: "lang"}, [mk("en", "English"), mk("ko", "한국어")]);
-  }
-  const screen = (...kids) => { document.title = t("title"); app.replaceChildren(el("div", {class: "top"}, [el("h1", {text: t("title")}), langBar()]), ...kids); window.scrollTo(0, 0); };
+  const screen = (...kids) => { document.title = t("title"); app.replaceChildren(el("div", {class: "top"}, [el("h1", {text: t("title")})]), ...kids); window.scrollTo(0, 0); };
   function rng(seed){ let h = 2166136261; for (const c of seed) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1e6) / 1e6; }; }
   function shuffle(a, r){ for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 
-  // a balanced, per-rater sample. Items carry an opaque cell tag (the condition, no answer) and a content tag g (window,
-  // question or conversation opening): a rater sees each g at most once across ALL parts -- the same window under two
-  // simulators, or in parts 1 and 2, would give away the real reply they share. Cells are filled one item at a time in
-  // turn, so where content is scarce (9-10 has 6 windows) every condition still gets its share.
+  const TASKS = [1, 2, 4, 5];
   const hashSlot = () => Math.floor(rng("slot:" + (uid || "anon"))() * PLANS.raters);
   async function claimSlot(){
-    if (!PLANS) return null;
     try { return {slot: await store.slot(PLANS.raters), slot_from: "server"}; } catch (e) { return {slot: hashSlot(), slot_from: "hash"}; }
   }
-  function buildPlan(slot){
-    const r = rng(uid || "anon"), used = new Set(), take = {1: [], 2: [], 3: [], 4: [], 5: []}, pools = {};
-    if (PLANS) {                     // the fixed list for this slot; only the order inside each part is drawn per rater
-      const s = Number.isInteger(slot) ? slot : hashSlot(), byId = {};
-      for (const n of [1, 2, 3, 4, 5]) for (const it of ITEMS["task" + n] || []) byId[it.id] = [n, it];
-      for (const id of PLANS.plans[s % PLANS.raters]) if (byId[id]) take[byId[id][0]].push(byId[id][1]);
-      return parts(take, r);
-    }
-    for (const n of [1, 2, 3, 4, 5]) for (const it of shuffle((ITEMS["task" + n] || []).slice(), r)) (pools[n + "|" + it.cell] = pools[n + "|" + it.cell] || []).push(it);
-    for (const k of Object.keys(pools).sort()) if (k.endsWith("|check")) for (const it of pools[k]) { take[+k.split("|")[0]].push(it); used.add(it.g); }
-    const cells = shuffle(Object.keys(pools).filter(k => !k.endsWith("|check")).sort(), r), got = {};
-    const want = k => pools[k][0].per || PER[+k.split("|")[0]];
-    for (let more = true; more;) {
-      more = false;
-      for (const k of cells) {
-        if ((got[k] || 0) >= want(k)) continue;
-        const i = pools[k].findIndex(it => !used.has(it.g));
-        if (i < 0) continue;
-        const it = pools[k].splice(i, 1)[0];
-        used.add(it.g); take[+k.split("|")[0]].push(it); got[k] = (got[k] || 0) + 1; more = true;
-      }
-    }
+  function buildPlan(slot){            // the fixed list for this slot; only the order inside each part is drawn per rater
+    const r = rng(uid || "anon"), take = {1: [], 2: [], 4: [], 5: []}, byId = {};
+    const s = Number.isInteger(slot) ? slot : hashSlot();
+    for (const n of TASKS) for (const it of ITEMS["task" + n] || []) byId[it.id] = [n, it];
+    for (const id of PLANS.plans[s % PLANS.raters]) if (byId[id]) take[byId[id][0]].push(byId[id][1]);
     return parts(take, r);
   }
   function parts(take, r){
     const out = [];
-    for (const n of [1, 2, 3, 4, 5]) {
+    for (const n of TASKS) {
       if (!take[n].length) continue;
       if (out.length) out.push({task: "break", part: n});
       out.push(...shuffle(take[n], r).map(x => ({task: n, it: x})));
@@ -252,9 +167,9 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
     return out;
   }
 
-  const lines = (arr, ko) => arr.map((x, i) => el("div", {}, [el("div", {text: x}), lang === "ko" && ko && ko[i] ? el("div", {class: "gloss", lang: "ko", text: ko[i]}) : null]));   // ko: context-aware literal translation, Korean UI only
+  const lines = arr => arr.map(x => el("div", {}, [el("div", {text: x})]));
   const turnRow = tt => el("div", {class: "turn"}, [el("div", {class: "who", text: t("who")[tt.who] || tt.who}),
-    el("div", {class: "bubble " + (tt.who === "Child" ? "child" : tt.who === "Other child" ? "peer" : "adult")}, lines(tt.lines, tt.ko))]);
+    el("div", {class: "bubble " + (tt.who === "Child" ? "child" : tt.who === "Other child" ? "peer" : "adult")}, lines(tt.lines))]);
   function progress(){
     const tot = plan.filter(p => p.task !== "break").length, done = plan.filter(p => p.task !== "break" && answers[p.it.id]).length;
     const f = el("div", {class: "fill"}); f.style.width = (100 * done / Math.max(tot, 1)) + "%";
@@ -267,7 +182,7 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
     const rt = Math.round(performance.now() - shownAt), prev = answers[item.id];
     const rec = {choice, first: prev ? prev.first : choice, changes: prev ? prev.changes + (prev.choice !== choice) : 0};
     answers[item.id] = rec;
-    try { await store.answer(item.id, {item: item.id, choice, first_choice: rec.first, changes: rec.changes, rt_ms: rt, ui: lang, at: Date.now()}); }
+    try { await store.answer(item.id, {item: item.id, choice, first_choice: rec.first, changes: rec.changes, rt_ms: rt, at: Date.now()}); }
     catch (e) { if (prev) answers[item.id] = prev; else delete answers[item.id]; note("savefail"); return false; }
     return true;
   }
@@ -283,7 +198,7 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
     const p = plan[pos];
     if (p.task === "break") { current = () => partIntro(p.part); return current(); }
     shownAt = performance.now();
-    current = () => ({1: showPair, 2: showConv, 3: showQ, 4: showC, 5: showS})[p.task](p.it);
+    current = () => ({1: showPair, 2: showConv, 4: showC, 5: showS})[p.task](p.it);
     current();
   }
   function next(){
@@ -301,19 +216,18 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
   }
   const mark = (btn, it, c) => { const a = answers[it.id]; if (a && a.choice !== c) btn.className = "ghost"; if (a && a.choice === c) btn.setAttribute("aria-pressed", "true"); return btn; };
   // the question line; on an instructed attention check one plain sentence naming the button is appended, in the same style
-  // (2026-11-23, user: the boxed warning made the checks too easy to pass; before that a bold boxed "Attention check" line)
   const ask = (it, k) => el("p", {class: "muted", text: t(k) + (it.check ? t("checkLine")(t(it.check)) : "")});
   const hint = it => answers[it.id] ? el("p", {class: "hint", text: t("hint")}) : null;
 
   function showPair(it){
-    const cand = (k, l, ko) => el("div", {class: "cand"}, [el("div", {class: "lbl", text: t("reply") + k}), el("div", {class: "say"}, lines(l, ko))]);
+    const cand = (k, l) => el("div", {class: "cand"}, [el("div", {class: "lbl", text: t("reply") + k}), el("div", {class: "say"}, lines(l))]);
     const bA = mark(el("button", {type: "button", text: t("pickA")}), it, "A"), bB = mark(el("button", {type: "button", text: t("pickB")}), it, "B");
     bA.onclick = () => answer(it, "A"); bB.onclick = () => answer(it, "B");
     screen(progress(), el("div", {class: "card"}, [
       el("span", {class: "age", text: t("agePre") + (t("ages")[it.age] || it.age)}),
       el("p", {class: "small", text: t("soFar")}), ...it.context.map(turnRow),
       ask(it, "which"),
-      el("div", {class: "cands"}, [cand("A", it.A, it.A_ko), cand("B", it.B, it.B_ko)]),
+      el("div", {class: "cands"}, [cand("A", it.A), cand("B", it.B)]),
       el("div", {class: "choices"}, [bA, bB]), hint(it)]), nav(it));
   }
 
@@ -332,29 +246,27 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
     screen(progress(), el("div", {class: "card"}, [el("h2", {text: t("p" + n + "title")}), el("p", {text: t("p" + n)}), go]), nav(null));
   }
 
-  // parts 3-4: two different children at two requested ages -> which one is older (the LLM age judge's pairs)
+  // tasks 4-5 (parts 3-4): two different children at two requested ages -> which one is older
   function older(it, head, num){
-    const nb = a => a && num ? a.map((x, i) => `${i + 1}. ${x}`) : a;      // part 5: the two answers, numbered like the questions
-    const cand = (k, l, ko) => el("div", {class: "cand"}, [el("div", {class: "lbl", text: t("childL") + k}), el("div", {class: "say"}, lines(nb(l), nb(ko)))]);
+    const nb = a => a && num ? a.map((x, i) => `${i + 1}. ${x}`) : a;      // task 5: the two answers, numbered like the questions
+    const cand = (k, l) => el("div", {class: "cand"}, [el("div", {class: "lbl", text: t("childL") + k}), el("div", {class: "say"}, lines(nb(l)))]);
     const bA = mark(el("button", {type: "button", text: t("pickOA")}), it, "A"), bB = mark(el("button", {type: "button", text: t("pickOB")}), it, "B");
     bA.onclick = () => answer(it, "A"); bB.onclick = () => answer(it, "B");
     screen(progress(), el("div", {class: "card"}, [...head, ask(it, "olderQ"),
-      el("div", {class: "cands"}, [cand("A", it.A, it.A_ko), cand("B", it.B, it.B_ko)]),
+      el("div", {class: "cands"}, [cand("A", it.A), cand("B", it.B)]),
       el("div", {class: "choices"}, [bA, bB]), hint(it)]), nav(it));
   }
-  const showQ = it => older(it, [el("p", {class: "small", text: t("asked")}),
-    turnRow({who: "Adult", lines: [it.question], ko: it.question_ko ? [it.question_ko] : null})]);
   const showC = it => older(it, []);
-  // part 5: a Saxe story passage, then the choice question (1) and, after any narration, its why-question (2)
+  // task 5: a ToM-test story passage, then the choice question (1) and, after any narration, its why-question (2)
   const showS = it => older(it, [el("p", {class: "small", text: t("story")}),
-    turnRow({who: "Adult", lines: it.story, ko: it.story_ko}),
-    turnRow({who: "Adult", lines: ["1. " + it.q1], ko: it.q1_ko ? ["1. " + it.q1_ko] : null}),
-    turnRow({who: "Adult", lines: [...it.mid, "2. " + it.q2], ko: it.q2_ko ? [...(it.mid_ko || []), "2. " + it.q2_ko] : null})], true);
+    turnRow({who: "Adult", lines: it.story}),
+    turnRow({who: "Adult", lines: ["1. " + it.q1]}),
+    turnRow({who: "Adult", lines: [...it.mid, "2. " + it.q2]})], true);
 
   function finish(){
     const n = plan.filter(p => p.task !== "break").length;
-    if (!answers.__finish__) { answers.__finish__ = {choice: String(n)}; store.answer("__finish__", {item: "__finish__", choice: String(n), first_choice: String(n), changes: 0, rt_ms: 0, ui: lang, at: Date.now()}).catch(() => { delete answers.__finish__; }); }
-    const pid = WEB && qs.get("PROLIFIC_PID"), code = WEB ? (WEB.code || uid.slice(-8).toUpperCase()) : null;
+    if (!answers.__finish__) { answers.__finish__ = {choice: String(n)}; store.answer("__finish__", {item: "__finish__", choice: String(n), first_choice: String(n), changes: 0, rt_ms: 0, at: Date.now()}).catch(() => { delete answers.__finish__; }); }
+    const pid = qs.get("PROLIFIC_PID"), code = WEB.code || uid.slice(-8).toUpperCase();
     const back = pid && WEB.code ? el("a", {href: "https://app.prolific.com/submissions/complete?cc=" + encodeURIComponent(WEB.code)}, [el("button", {type: "button", text: t("backProlific")})]) : null;
     screen(el("div", {class: "card"}, [el("h2", {text: t("thanks")}), el("p", {text: t("saved")}),
       code ? el("p", {class: "age", text: t("code")(code)}) : null, back,
@@ -382,9 +294,9 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
       go.onclick = async () => {
         go.disabled = true;
         const sl = await claimSlot();
-        try { await store.profile({consent: true, role: form.roles.map(i => T.en.roles[i]).join("; "), degree: T.en.degrees[+form.degree],
-                                   field: T.en.fields[+form.field], english: T.en.engs[+form.eng], ui: lang, started: Date.now(), ...(sl || {})}); }
-        catch (e) { note("noaccess"); return; }
+        try { await store.profile({consent: true, role: form.roles.map(i => T.roles[i]).join("; "), degree: T.degrees[+form.degree],
+                                   field: T.fields[+form.field], english: T.engs[+form.eng], started: Date.now(), ...(sl || {})}); }
+        catch (e) { note("savefail"); return; }
         plan = buildPlan(sl && sl.slot); next();
       };
       upd();
@@ -394,17 +306,16 @@ fieldset.roles legend{padding:0;margin-bottom:4px}
         el("div", {class: "field"}, [el("label", {for: "degree", text: t("degree")}), degree]),
         el("div", {class: "field"}, [el("label", {for: "field", text: t("field")}), field]),
         el("div", {class: "field"}, [el("label", {for: "eng", text: t("eng")}), eng]),
-        el("label", {for: "consent"}, [ok, el("span", {text: t(WEB ? "consentWeb" : "consent")})]), go]));
+        el("label", {for: "consent"}, [ok, el("span", {text: t("consent")})]), go]));
     };
     current();
   }
 
   async function start(){
-    document.documentElement.lang = lang;
+    document.documentElement.lang = "en";
     current = () => screen(el("p", {class: "muted", text: t("loading")})); current();
     let st;
     try { st = await store.init(); } catch (e) { return note("loadfail"); }
-    if (!st) return note("signin");
     uid = st.uid; answers = st.answers || {};
     intro(st.profile);
   }

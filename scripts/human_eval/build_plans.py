@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
-"""Human evaluation, step 2b: fixed per-rater item lists ("slots") so N raters cover the items evenly.
+"""Human evaluation, step 2c: fixed per-rater item lists ("slots") so N raters cover the items evenly.
 
-The page used to draw each rater's sample at random (seeded by the rater id); with a few dozen raters that leaves some
-items rated 0 times and others 4+. Here slot s = 0..N-1 is built greedily in order: the same rules as the page's own
-draw (every attention check; PER items per cell; each content tag g at most once per rater across all parts; cells filled
-one item at a time in turn, scarcest cell first), but within a cell the least-covered item so far is taken. Built in order, any prefix of the
-slots (the first 30 of 40) is balanced too, so the rater count can be cut or extended later (slots wrap around).
+Slot s = 0..N-1 is built greedily in order: every attention check; PER items per cell; each content tag g at most once per
+rater across all parts; cells filled one item at a time in turn, scarcest cell first; within a cell the least-covered item
+so far. Built in order, any prefix of the slots (the first 30 of 40) is balanced too (slots wrap around).
 The server (apps_script.gs, kind "slot") hands each new rater the slot with the fewest finished raters, then the fewest
 claims, so abandoned sessions get their slot re-issued. Item order inside a part is still shuffled per rater on the page.
 
@@ -19,7 +17,7 @@ import statistics
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PER = {1: 3, 2: 2, 3: 2, 4: 1, 5: 4}          # must match PER in page_template.html
+PER = {1: 3, 2: 2, 4: 1, 5: 4}                # items per cell (simulator or source x age, or x age pair) and rater
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--raters", type=int, default=40)
 ap.add_argument("--seed", type=int, default=0)
@@ -33,7 +31,7 @@ for n in PER:
         pools[f"{n}|{it['cell']}"].append(it)
 checks = [it for k in sorted(pools) if k.endswith("|check") for it in pools[k]]
 cells = sorted(k for k in pools if not k.endswith("|check"))
-want = lambda k: pools[k][0].get("per") or PER[int(k.split("|")[0])]
+want = lambda k: PER[int(k.split("|")[0])]  # noqa: E731
 cov = collections.Counter()
 rng = random.Random(a.seed)
 plans = []
@@ -57,6 +55,7 @@ for s in range(a.raters):
             used.add(it["g"]); used.update(it.get("u", ())); take.append(it["id"]); got[k] += 1; cov[it["id"]] += 1; more = True
     plans.append(take)
 
+Path(a.out).parent.mkdir(parents=True, exist_ok=True)
 Path(a.out).write_text(json.dumps({"raters": a.raters, "seed": a.seed, "per": PER, "plans": plans}))
 print(f"{a.out}: {a.raters} slots, {min(map(len, plans))}-{max(map(len, plans))} items each (incl. {len(checks)} checks)")
 task_of = {it["id"]: n for n in PER for it in items.get(f"task{n}", [])}

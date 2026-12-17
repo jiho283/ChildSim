@@ -1,50 +1,27 @@
 #!/usr/bin/env python3
-"""TalkMoves (K-12 math classrooms) -> CHAT, to give the TRAIN side a 9-10 bin that is not
-100% one task battery.
+"""TalkMoves (K-12 math classrooms) -> CHAT, to give the training side a second register at 9-10.
 
-The problem this addresses
---------------------------
-On the TRAIN side of the v2/v3 split, `9-10` is OCSC and nothing else: 43 files, all of it
-the science-museum task battery (picture description / wug / alphabet / read-aloud / HowTo).
-A census of every raw file containing a speaker aged 9-10 (target child OR sibling OR peer)
-finds no other source -- it is a gap in English CHILDES, not something our filters removed.
-The one excluded candidate, `MacWhinney/0older-ASR` (Ross and Mark at 7;8-11;4 at home), is
-unusable: its speaker labels are batchalign diarization output and do not correspond to
-persons -- 33 of 40 channels contain BOTH a child addressing "dad" AND the father talking
-about Ross and Mark, and turns split mid-sentence across labels.
-
-So at `9-10` the model currently sees age and register perfectly confounded: every 9-10 pair
-it will ever train on is a task response. It cannot learn that "9-10" and "task register" are
-separable, which is exactly what the activity-conditioning bet needs it to learn
-(docs/data/sft_corpus.md 10). TalkMoves does not supply the TEST register (HSLLD mealtime
-and the magnet explanatory task) -- nothing available does -- but it does supply a SECOND
-register at that age from many children, which breaks the confound.
+On the training side, `9-10` is otherwise only OCSC's science-museum task battery (picture
+description, wug, alphabet, read-aloud, how-to), so age and task register would be confounded there.
+TalkMoves adds whole-class discussion from many children at that age.
 
 What it is
 ----------
-TalkMoves (Suresh et al.; https://github.com/SumnerLab/TalkMoves, CC BY-NC-SA): 567
-transcribed K-12 mathematics lessons, teacher and named students, released as xlsx with a
-`Turn / Speaker / Sentence` layout plus a datasheet giving each lesson's grade. Whole-class
-discussion, so it is `classroom` register: an adult leads, students answer and explain to
-the room.
+TalkMoves (Suresh et al.; https://github.com/SumnerLab/TalkMoves, CC BY-NC-SA): 567 transcribed K-12
+mathematics lessons, teacher and named students, released as xlsx with a `Turn / Speaker / Sentence`
+layout plus a datasheet giving each lesson's grade. Only grade 4 is used.
 
-AGE IS NOT RECORDED. The source has a grade, not a birthday, and this script NEVER writes an
-invented age into `@ID` -- the age field stays empty. The bin comes from the grade through
-one declared mapping (`GRADE_BINS`, default 4th -> `9-10`, since a US 4th grader is 9;0-10;11
-across the school year, which is exactly that bin) and is carried by the output PATH, which
-`child_identity.declared_bin` reads. Every slot built from these files records
-`age_source: "grade"`, so nothing downstream can mistake it for a measured age. 5th grade is
-deliberately NOT mapped: 10;0-11;11 straddles two bins and half of it is outside production.
+AGE IS NOT RECORDED. The source has a grade, not a birthday, and this script never writes an age into
+`@ID` -- the age field stays empty. The bin comes from the grade (`GRADE_BINS`: 4th -> `9-10`, since a
+US 4th grader is 9;0-10;11 across the school year) and is carried by the output PATH, which
+`child_identity.declared_bin` reads; every slot built from these files records `age_source: "grade"`.
 
-Identity. A named student is a target child, scoped to their lesson (`TalkMoves::spk=S01@stem`
-via the default `partner_child_uid` path) -- the same name in two lessons may or may not be
-the same child and file scope over-counts rather than mis-merging, matching the policy the
-rest of the pipeline uses. Chorus labels (`SS`, `Class`, `Students`) are NOT target children:
-they are several children at once, and their turns enter as `classmate` (peer) context.
+Identity. A named student is a target child, scoped to their lesson (`TalkMoves::spk=S01@stem` via
+`partner_child_uid`). Chorus labels (`SS`, `Class`, `Students`) are several children at once: they are
+not target children, and their turns enter as peer context.
 
   python scripts/ingest_talkmoves.py --dry-run          # what would be written
   python scripts/ingest_talkmoves.py                    # -> data/raw/train/eng/TalkMoves/grade4/*.cha
-  python scripts/ingest_talkmoves.py --grades 4th 6th   # more grades (each needs a GRADE_BINS entry)
 """
 from __future__ import annotations
 
@@ -220,7 +197,6 @@ def main() -> None:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--src", default=SRC)
     ap.add_argument("--out", default=OUT)
-    ap.add_argument("--grades", nargs="+", default=["4th"], choices=sorted(GRADE_BINS))
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -230,7 +206,7 @@ def main() -> None:
                  f"  git clone https://github.com/SumnerLab/TalkMoves data/raw/external/TalkMoves")
     grades = read_grades(src)
     books = sorted(glob.glob(str(src / "Subset */*.xlsx")))
-    print(f"{len(books)} workbooks, {len(grades)} datasheet rows, keeping grades {a.grades}")
+    print(f"{len(books)} workbooks, {len(grades)} datasheet rows, keeping grades {sorted(GRADE_BINS)}")
 
     tot: collections.Counter = collections.Counter()
     unmatched = []
@@ -250,7 +226,7 @@ def main() -> None:
             else:
                 unmatched.append(stem)
                 continue
-        if g not in a.grades:
+        if g not in GRADE_BINS:
             tot[f"skip grade {g}"] += 1
             continue
         bin_label = GRADE_BINS[g][0]

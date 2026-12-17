@@ -1,13 +1,12 @@
-"""Extract child utterances from CHILDES CHAT files, binned by age.
+"""Extract the target child's utterances from CHILDES CHAT files, binned by age.
 
-Reads .cha transcripts from data/raw/{lang}/, filters to the target child's
-own utterances (the *CHI: tier), reads age (in months) from each file's
-header, and writes one JSONL per (language, age_bin) plus an aggregate
-stats.json for quick distributional sanity checks.
-
-This is intentionally a thin pipeline. Morpheme-level MLU, CHAT-code
-cleanup beyond pylangacq defaults, and corpus-specific quirks are out of
-scope for v1.
+Reads the .cha transcripts under <raw-dir>/eng/, keeps the *CHI: tier, reads the age (months) from
+each file's header and writes one JSONL per age bin plus stats.json (utterances, children, mean
+length and vocabulary per bin). Files are kept only if they are conversation by typically
+developing children outside the diary / unchecked-ASR subtrees (child_identity); ages 11-12 are
+dropped. Child turns that are a task or a monologue (task_filter.py) are dropped unless
+--keep-task-turns is given; that unfiltered extraction is what the stimulus-echo lexicon is built
+from.
 """
 
 from __future__ import annotations
@@ -18,38 +17,22 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean
 
-import pylangacq
-
 import child_identity
-from child_identity import resolve_child_uid, is_clinical_atypical, is_conversational, is_excluded_path  # real-child grouping + TD-only + register filter
+from chat_io import AGE_BINS, CHILD_SPEAKER, age_bin, corpus_for, merge_turns, read_chat
+from child_identity import resolve_child_uid, is_clinical_atypical, is_conversational, is_excluded_path
 from task_filter import MAX_TOKENS, MAX_UTTS, classify, load_echo_lexicon
 
-
-# CHAT primitives and the turn merge live in chat_io (a leaf module) so that this file
-# and harvest_replay.py share ONE implementation. Re-exported here because much of the
-# repo does `from extract_childes import age_bin, corpus_for, _token_word, CHILD_SPEAKER`.
-from chat_io import (  # noqa: E402,F401
-    AGE_BINS,
-    CHILD_SPEAKER,
-    _token_word,
-    age_bin,
-    corpus_for,
-    merge_turns,
-    read_chat,
-)
+LANG = "eng"
+DROP_BINS = {"11-12"}  # too little conversation left at 11-12
 
 
 def extract_file(path: Path, language: str, lang_root: Path,
                  task_filter: tuple | None = None) -> tuple[list[dict], Counter]:
-    """One .cha file -> the target child's utterance rows.
+    """One .cha file -> the target child's utterance rows (one `*CHI:` line = one row).
 
-    Rows stay at the UTTERANCE grain (one `*CHI:` line = one row) because that is the
-    grain the published MLU norms use and the grain Mode A/B score against
-    (docs/data/mlu.md 1.5). But the task/monologue rules need turn context -- three of the
-    four look at the prompting turn or at the merge -- so when `task_filter` is given the
-    file is first grouped into TURNS, each child turn is classified, and only the
-    constituent utterances of SURVIVING turns are emitted. Same rules, same lexicon and
-    the same code path as the replay/SFT side, applied one grain up.
+    The task/monologue rules need turn context, so when `task_filter` is given the file is
+    first grouped into turns, each child turn is classified, and only the utterances of the
+    turns that survive are emitted (the same rules and lexicon as the slot side).
     """
     reader = read_chat(path)
     if reader is None:
@@ -65,10 +48,7 @@ def extract_file(path: Path, language: str, lang_root: Path,
 
     corpus = corpus_for(path, lang_root)
     child_id = path.stem
-    # Real-child id: same child spans many files in longitudinal corpora, so the
-    # filename stem over-counts children. child_uid groups by the real child where
-    # the CHAT header allows it (archive/docs_exp1-6/eval_modes_and_results.md §0.2.1). child_id is
-    # kept for provenance.
+    # child_uid groups the files of one real child (longitudinal corpora); child_id is the stem.
     child_uid = resolve_child_uid(str(path), corpus, child_id)
     meta = {"age_months": age_months, "age_bin": bin_label, "language": language,
             "corpus": corpus, "file": str(path), "child_id": child_id,
@@ -102,32 +82,28 @@ def extract_file(path: Path, language: str, lang_root: Path,
     return rows, dropped
 
 
-def walk_corpus(
-    root: Path, language: str, include_clinical: bool = False, register: str = "all",
-    task_filter: tuple | None = None
-) -> list[dict]:
+def walk_corpus(root: Path, language: str, task_filter: tuple | None = None) -> list[dict]:
     skipped_corpora: dict[str, str] = {}
     skipped_paths = defaultdict(int)
     files = sorted(root.rglob("*.cha"))
-    # TD-only by default: drop clinical/atypical subgroups (Gillam SLI, POLER epilepsy)
-    # so they don't add disorder-driven noise to the developmental norms.
-    # register="conversation": additionally drop narrative/expository/literacy files
-    # (whole-corpus for Gillam/POLER/Nippold; activity-level for HSLLD) -- see child_identity.
+    # Typically developing children only (clinical subgroups dropped), and conversation only:
+    # narrative/expository corpora and HSLLD's non-conversational activities are dropped
+    # (child_identity).
     dropped: dict[str, int] = defaultdict(int)
     dropped_reg: dict[str, int] = defaultdict(int)
     kept: list[Path] = []
     for f in files:
         corp = corpus_for(f, root)
-        if corp in child_identity.UNUSABLE_CORPORA and not include_clinical:
+        if corp in child_identity.UNUSABLE_CORPORA:
             skipped_corpora[corp] = child_identity.UNUSABLE_CORPORA[corp]
             continue
         if is_excluded_path(corp, str(f)):
             skipped_paths[corp] += 1
             continue
-        if not include_clinical and is_clinical_atypical(corp, str(f)):
+        if is_clinical_atypical(corp, str(f)):
             dropped[corp] += 1
             continue
-        if register == "conversation" and not is_conversational(corp, str(f)):
+        if not is_conversational(corp, str(f)):
             dropped_reg[corp] += 1
             continue
         kept.append(f)
@@ -151,7 +127,7 @@ def walk_corpus(
               + ", ".join(f"{k}:{v:,}" for k, v in sorted(tf_dropped.items())
                           if not k.startswith("_")))
     if skipped_corpora or skipped_paths:
-        print("  data-quality exclusions (scripts/audit_corpus_layout.py, docs/data/sources.md):")
+        print("  data-quality exclusions (child_identity):")
         for c, why in sorted(skipped_corpora.items()):
             print(f"    [{c}] WHOLE CORPUS skipped -- {why}")
         for c, n in sorted(skipped_paths.items()):
@@ -195,98 +171,44 @@ def compute_stats(rows: list[dict]) -> list[dict]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument(
-        "--raw-dir",
-        default="data/raw",
-        help="Root with one subdir per language (e.g. data/raw/eng, data/raw/kor).",
-    )
-    ap.add_argument(
-        "--out-dir",
-        default="data/processed",
-        help="Output directory for JSONL and stats.json.",
-    )
-    ap.add_argument(
-        "--languages",
-        nargs="+",
-        default=["eng", "kor"],
-        help="Subdirectory names under --raw-dir to process.",
-    )
-    ap.add_argument(
-        "--include-clinical",
-        action="store_true",
-        help="Keep clinical/atypical subgroups (Gillam SLI, POLER epilepsy). "
-        "DEFAULT is TD-only: these are excluded so disorder-driven speech does not "
-        "bias the developmental norms (see child_identity.is_clinical_atypical).",
-    )
-    ap.add_argument(
-        "--register",
-        choices=["all", "conversation"],
-        default="conversation",
-        help="conversation (DEFAULT): keep only spontaneous conversation, dropping "
-        "narrative/expository/literacy (Gillam/POLER/Nippold wholesale; HSLLD by "
-        "activity), and drop the 11-12 bin (conversational school-age too sparse to "
-        "norm). all: every register (the pre-2026-06-09 behavior; archived norms in "
-        "data/processed_allreg). See child_identity.is_conversational.",
-    )
-    ap.add_argument(
-        "--keep-task-turns",
-        action="store_true",
-        help="Do NOT drop task-solving and monologue child turns. Default (since the "
-        "2026-09-08 v3 promotion) is to drop them via scripts/task_filter.py: stimulus "
-        "echo / counting-alphabet-arithmetic recitation / naming-elicitation responses / "
-        "monologue. Measured, they were 35-39%% of the school-age band utterances and "
-        "worth 0.23-0.28 words of band inflation. Pass this to reproduce the frozen "
-        "data/processed_v1 extraction. NOTE only `monologue` is language-agnostic -- the "
-        "other three rules are English-only, so on Korean this filter is monologue-only. "
-        "See docs/data/filtering.md.",
-    )
+    ap.add_argument("--raw-dir", default="data/raw", help="root holding eng/<Corpus>/...")
+    ap.add_argument("--out-dir", default="data/processed", help="output directory for JSONL and stats.json")
+    ap.add_argument("--keep-task-turns", action="store_true",
+                    help="do not drop task and monologue child turns (scripts/task_filter.py); used for "
+                         "the unfiltered extraction the stimulus-echo lexicon is built from")
     ap.add_argument("--monologue-max-utts", type=int, default=MAX_UTTS)
     ap.add_argument("--monologue-max-tokens", type=int, default=MAX_TOKENS)
     args = ap.parse_args()
 
     task_filter = None
     if not args.keep_task_turns:
-        # NOTE the lexicon must be built from an UNFILTERED extraction. Rebuilding it
-        # from filtered output would shrink it on every pass (the strings it removes are
-        # exactly the repeats it was counting), so `--build-lexicon` is a one-time step
-        # against data/processed_v2 and the committed file is the reference.
+        # the lexicon is built once from the UNFILTERED extraction (task_filter.py --build-lexicon)
         task_filter = (classify, load_echo_lexicon(),
                        args.monologue_max_utts, args.monologue_max_tokens)
-
-    # Conversation-only school-age (11-12) collapses to ~320 utts -> not normable; drop it.
-    drop_bins = {"11-12"} if args.register == "conversation" else set()
 
     raw_dir = Path(args.raw_dir)
     out_dir = Path(args.out_dir)
 
-    all_rows: list[dict] = []
-    for lang in args.languages:
-        lang_dir = raw_dir / lang
-        if not lang_dir.exists():
-            print(f"[warn] {lang_dir} does not exist, skipping")
+    lang_dir = raw_dir / LANG
+    rows: list[dict] = []
+    if lang_dir.exists():
+        rows = walk_corpus(lang_dir, LANG, task_filter=task_filter)
+        rows = [r for r in rows if r["age_bin"] not in DROP_BINS]
+    else:
+        print(f"[warn] {lang_dir} does not exist, skipping")
+
+    by_bin: dict[str, list[dict]] = defaultdict(list)
+    for r in rows:
+        by_bin[r["age_bin"]].append(r)
+    for label, _, _ in AGE_BINS:
+        bin_rows = by_bin.get(label, [])
+        if not bin_rows:
             continue
-        rows = walk_corpus(
-            lang_dir, lang, include_clinical=args.include_clinical,
-            register=args.register, task_filter=task_filter
-        )
-        if drop_bins:
-            rows = [r for r in rows if r["age_bin"] not in drop_bins]
-        all_rows.extend(rows)
+        out_path = out_dir / LANG / f"{label}.jsonl"
+        write_jsonl(bin_rows, out_path)
+        print(f"[{LANG}/{label}] {len(bin_rows):>7} utterances -> {out_path}")
 
-        by_bin: dict[str, list[dict]] = defaultdict(list)
-        for r in rows:
-            by_bin[r["age_bin"]].append(r)
-        for label, _, _ in AGE_BINS:
-            if label in drop_bins:
-                continue
-            bin_rows = by_bin.get(label, [])
-            if not bin_rows:
-                continue
-            out_path = out_dir / lang / f"{label}.jsonl"
-            write_jsonl(bin_rows, out_path)
-            print(f"[{lang}/{label}] {len(bin_rows):>7} utterances -> {out_path}")
-
-    stats = compute_stats(all_rows)
+    stats = compute_stats(rows)
     stats_path = out_dir / "stats.json"
     stats_path.parent.mkdir(parents=True, exist_ok=True)
     with open(stats_path, "w", encoding="utf-8") as f:

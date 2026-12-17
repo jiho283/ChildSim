@@ -13,6 +13,7 @@ data/train_runs/
 data/generated/
 data/probes/saxe_booklet.json
 data/seeds/replay_contexts_v2test.json
+data/seeds/dialogue_seeds.json
 data/human_eval/items.json
 data/human_eval/key.json
 data/human_eval/slots.json

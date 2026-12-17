@@ -6,9 +6,6 @@
             |delta| of a child of the same age (the children's turns shuffled across openings, 2,000 permutations);
             vocabulary rho between two random halves of the children's turns (core words, 2,000 splits);
             the children's tokens per turn. Each quantity has its own random stream (seed 0).
-            At ages 4 and 5-6 the two perfect-simulator rows are taken from review_short_cpu.py (key "floor" of
-            final_1118.json, written earlier in run/07_tables.sh), so that Table 16 and Table 1 print the same values;
-            the same simulator is computed here when that file is missing.
   Table 12  shares of turns of 1-2 / 3-5 / 6 or more tokens for the children and the prompting baselines, on the
             openings that all of them answered (turns-only model: mean of its three training runs).
 
@@ -76,10 +73,6 @@ def main():
         J["reference"][b] = {"openings": n, "w1_floor": float(np.mean(w)), "w1_floor_range": q(w),
                              "le2_floor": float(np.mean(g)), "le2_floor_range": q(g), "shuffled_child_absd": float(np.mean(sh)),
                              "child_half_rho": float(np.mean(hv)), "child_tok": float(cl.mean()), "child_le2": float((cl <= 2).mean())}
-    fin = OUT / "final_1118.json"                 # ages 4 and 5-6: the values Table 1 prints (review_short_cpu floor)
-    if fin.exists():
-        for b, v in json.loads(fin.read_text())["floor"].items():
-            J["reference"][b].update(w1_floor=v["w1"], w1_floor_range=v["w1_ci"], le2_floor=v["le2"], le2_floor_range=v["le2_ci"])
     R = J["reference"]
     L += ["## Table 16. Reference values for the talk measures", "", "| | " + " | ".join(RR.BINS) + " |", "|---|---|---|---|---|",
           "| openings | " + " | ".join(str(R[b]["openings"]) for b in RR.BINS) + " |",

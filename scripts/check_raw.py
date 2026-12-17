@@ -4,11 +4,13 @@
   python scripts/check_raw.py            # after unpacking: are the 38 corpora (+ TalkMoves) in data/raw?
   python scripts/check_raw.py --built    # after run/01_data.sh: do the rebuilt files match the paper's?
 
-Corpora may sit in data/raw/eng/<Corpus>/ or data/raw/train/eng/<Corpus>/ (the split goes by corpus name;
-we had Gleason, HSLLD, OCSC and Sachs in the first, everything else in the second). The folder name must be
-the corpus name below. MIN_FILES is the number of transcripts of each corpus that contributed turns to the
-paper's data, so a download with fewer .cha files is incomplete. Folders of other corpora are reported; the
-split drops them with --paper.
+Each corpus must sit where the paper had it: Gleason, HSLLD, OCSC and Sachs in data/raw/eng/<Corpus>/,
+everything else (TalkMoves included) in data/raw/train/eng/<Corpus>/. The folder name must be the corpus
+name below. The split goes by corpus name, but the SFT sample does not: build_sft_corpus.py takes slots in
+file order, walking data/raw/train before data/raw, and draws its seeded per-child caps and dev children in
+that order, so a corpus in the other root changes which training turns are kept. MIN_FILES is the number
+of transcripts of each corpus that contributed turns to the paper's data, so a download with fewer .cha
+files is incomplete. Folders of other corpora are reported; the split drops them with --paper.
 
 --built checks the training side: every CHILDES row of data/steer/kl/subset.json (the 30,000 turns all
 training runs use) must be in the rebuilt SFT corpus. The test side is checked by rebuild_slots.py (SHA-1 per
@@ -23,6 +25,7 @@ import sys
 from pathlib import Path
 
 ROOTS = ("data/raw/eng", "data/raw/train/eng")
+IN_RAW_ENG = {"Gleason", "HSLLD", "OCSC", "Sachs"}   # the paper's placement; all others in data/raw/train/eng
 TEST = ["Bliss", "Evans", "Fletcher", "Garvey", "Gleason", "HSLLD", "Warren", "Wells"]
 MIN_FILES = {"Bates": 72, "Belfast": 89, "Bliss": 7, "Bloom": 17, "Bohannon": 27, "Braunwald": 129, "Brown": 199,
              "Clark": 47, "Demetras1": 26, "Demetras2": 34, "Evans": 22, "Fletcher": 72, "Forrester": 19,
@@ -39,10 +42,13 @@ def check_raw() -> int:
         dirs = [Path(r) / c for r in ROOTS if (Path(r) / c).is_dir()]
         n = sum(len(list(d.rglob("*.cha"))) for d in dirs)
         side = "test" if c in TEST else "train"
+        want = ROOTS[0] if c in IN_RAW_ENG else ROOTS[1]
         if not dirs:
             state = "MISSING" + ("  (run scripts/ingest_talkmoves.py)" if c == "TalkMoves" else ""); bad += 1
         elif len(dirs) > 1:
-            state = f"IN BOTH ROOTS ({n} .cha): keep one copy"; bad += 1
+            state = f"IN BOTH ROOTS ({n} .cha): keep one copy, in {want}"; bad += 1
+        elif str(dirs[0].parent) != want:
+            state = f"WRONG ROOT: in {dirs[0].parent}, the paper had it in {want} (move it)"; bad += 1
         elif n < MIN_FILES[c]:
             state = f"INCOMPLETE: {n} .cha, the paper used {MIN_FILES[c]}"; bad += 1
         else:

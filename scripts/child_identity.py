@@ -1,12 +1,13 @@
-"""Resolve a REAL-child unique id for a CHILDES file.
+"""Who is who in a CHILDES file: the real child behind a file, which files to use, speaker roles.
 
-`extract_childes.py` historically used child_id = filename stem, but in
-longitudinal / multi-session corpora the same child spans many files, inflating
-n_children and the per-child band SDs (see archive/docs_exp1-6/eval_modes_and_results.md §0.2.1).
-This module derives an authoritative-ish real-child key from the CHAT header
-where available (`@Birth of CHI` for HSLLD/Nippold/Ko; `@ID` custom name for
-OCSC) and per-corpus facts otherwise. Single source of truth shared by
-extract_childes.py, compute_norms.py, tom_markers.py and recompute_real_child.py.
+- `resolve_child_uid` / `partner_child_uid`: a real-child key, so that the many files of one
+  child in a longitudinal corpus count as one child (from `@Birth of CHI`, the `@ID` custom name,
+  the folder or the file stem, per corpus).
+- File filters: data-quality exclusions (whole corpora, diary / unchecked-ASR subtrees), clinical
+  subgroups, and conversation only (`is_conversational`); `is_band_register` narrows that to the
+  files that may set a per-age reference level (harvest_seeds.py).
+- Speaker roles from `@ID`: the target child, another child (`peer`) or an adult.
+- `declared_bin`: the age bin of a corpus that records a grade instead of an age (TalkMoves).
 """
 from __future__ import annotations
 
@@ -18,7 +19,6 @@ import re
 SINGLE_CHILD_CORPORA = {
     # NORM set
     "Sachs",                       # Naomi
-    "Ryu", "Jiwon",                # kor 2-3 single-child corpora
     # TRAIN set -- verified 2026-09-03 from @ID Target_Child codes + corpus docs:
     # exactly one target child, every file a session of that child.
     "Thomas", "Kuczaj", "Braunwald", "Suppes", "Clark", "Nelson", "Lara",
@@ -38,8 +38,7 @@ SINGLE_CHILD_CORPORA = {
 # stem is a session number -- the default `corpus::stem` uid would turn every session into a
 # separate "child" and destroy the child-level split. Cross-sectional corpora whose folders are
 # AGES (OCSC: 4/4001.cha) must NOT be listed here. Anything unlisted falls back to the @ID
-# participant name, then to the stem; run scripts/audit_corpus_layout.py after unpacking a
-# new corpus and extend this set before extracting.
+# participant name, then to the stem.
 CHILD_DIR_CORPORA = {
     # Verified 2026-09-03: the immediate parent folder IS the child's name.
     "Brown",              # Adam / Eve / Sarah
@@ -84,27 +83,18 @@ STEM_CHILD_PATTERNS = {
     #            same family recorded in every condition. 79 stems -> 30 children.
     "VanHouten": r"^([a-z]+?)[ftl]?$",
 }
-# Numeric stems, no header identifier -> dedup is uncertain; we keep the stem
-# (possible residual inflation). Flagged so reports can disclose it.
-DEDUP_UNCERTAIN_CORPORA = {"Gillam", "POLER"}
-
 # Clinical / atypically-developing subgroups to EXCLUDE for a TD-only dataset.
 # The corpora organise clinical status by directory, so a path test is authoritative:
 #   Gillam/SLI/**            -> specific language impairment (developmental language disorder)
 #   POLER/NewOnset|Chronic/** -> children with epilepsy (POLER/Match/** are the TD controls -> KEPT)
-# Every other corpus is typically-developing (HSLLD, OCSC, Gleason, Nippold, Sachs, kor/*).
-# (No psychiatric diagnoses exist in this data; "clinical" here = SLI + epilepsy only.)
+# The other corpora are typically developing: @Types carries "TD" on every tagged file of the
+# training corpora and no folder or @ID group field marks a clinical subgroup.
 _CLINICAL_PATH_MARKERS = {
     "Gillam": ("/SLI/",),
     "POLER": ("/NewOnset/", "/Chronic/"),
 }
-# Audit completed 2026-09-03 for every TRAIN corpus actually downloaded: @Types carries
-# "TD" on all 5,329 tagged files and no folder or @ID group field indicates a clinical
-# subgroup, so nothing new needs a marker. (The five clinical-control corpora that WOULD
-# have needed one -- EllisWeismer / Nadig / Rondal-TD / Nicholas-TD -- did not download.)
-_PENDING_CLINICAL_AUDIT: set[str] = set()
 
-# ---- Data-quality exclusions found by scripts/audit_corpus_layout.py (2026-09-03) ------
+# ---- Data-quality exclusions --------------------------------------------------------
 # WHOLE CORPUS. Each is a real corpus that cannot be used as-is, with the measurement that
 # decided it. Kept on disk; skipped at extraction.
 UNUSABLE_CORPORA = {
@@ -146,15 +136,13 @@ def is_clinical_atypical(corpus: str, file_path: str) -> bool:
     return any(m in p for m in markers)
 
 
-# ---- Register / genre classification (for conversation-only extraction) -------------
-# Why: bin composition mixes spontaneous CONVERSATION with NARRATIVE/EXPOSITORY monologue
-# and LITERACY tasks, and the genre moves with age (school-age bins are narrative-heavy),
-# confounding the developmental signal. `--register conversation` keeps only conversational
-# speech (see archive/docs_exp1-6/eval_modes_and_results.md corpus survey).
+# ---- Register / genre classification (conversation only) ----------------------------
+# Narrative / expository monologue and literacy tasks are dropped, because the genre moves
+# with age and would confound it.
 #
 # Whole-corpus narrative / expository / clinical-narrative -> EXCLUDED:
-#   Gillam (story production), POLER (narrative, incl. TD-Match controls), Nippold (expository monologue + conversation; dropped wholesale because the conversation is only separable at the @G gem level, not yet wired into extraction).
-# Conversational corpora -> KEPT: OCSC (interview/conversation), Gleason, Sachs, kor/*.
+#   Gillam (story production), POLER (narrative, incl. TD-Match controls), Nippold (expository
+#   monologue; its conversation is separable only at the @G level).
 # HSLLD is MIXED by ACTIVITY (encoded in the path /HSLLD/HV{n}/{CODE}/):
 #   conversation/play -> KEEP: MT (meal time), TP (toy play), ET (magnet activity), MD (mother's definitions)
 #   narrative/literacy -> DROP: ER (elicited report=narrative), BR (book reading), RE (reading aloud), LW (letter writing)
@@ -164,15 +152,14 @@ _HSLLD_CONV_ACTIVITIES = {"MT", "TP", "ET", "MD"}
 
 def is_conversational(corpus: str, file_path: str) -> bool:
     """True if the file is spontaneous CONVERSATION (vs narrative / expository / literacy).
-    Used by `extract_childes.py --register conversation`. Corpus-level for the pure-genre
-    corpora; activity-level (path code) for the mixed HSLLD."""
+    Corpus-level for the pure-genre corpora; activity-level (path code) for the mixed HSLLD."""
     if corpus in _NARRATIVE_CORPORA:
         return False
     if corpus == "HSLLD":
         m = re.search(r"/HSLLD/HV\d+/([A-Za-z]+)/", file_path.replace("\\", "/"))
         code = m.group(1).upper() if m else None
         return code in _HSLLD_CONV_ACTIVITIES
-    return True  # OCSC, Gleason, Sachs, kor/* are conversational
+    return True
 
 
 @functools.lru_cache(maxsize=None)
@@ -197,55 +184,17 @@ def _header_ids(path: str) -> tuple[str | None, str | None]:
     return bd, name
 
 
-# ---- BAND scope: which files may set the reference distribution (2026-09-08) -----------
-# `is_conversational` (above) decides what belongs in the DATASET. This decides what belongs
-# in the BAND -- a stricter question, because a band has to hold register CONSTANT ACROSS
-# BINS or its ordering stops meaning age.
-#
-# What forced it: v3 TEST's `9-10` MLU band sat BELOW `7-8` (3.43 < 3.80), so Mode B read a
-# more adult-like output as more childlike there -- a sign inversion on the project's own
-# headline direction. The cause was not development and not the task battery. Measured:
-#
-#   HSLLD activity mix, conversation-filtered      MLU/child by HSLLD activity
-#     5-6   HV3 toy play 36% / meal 28% / magnet 21%      MT meal time    3.716  (64 kids)
-#     7-8   HV5 meal 91%                                  TP toy play     3.210  (63 kids)
-#     9-10  HV7 magnet 54% / meal 45%                     ET magnet       2.982  (66 kids)
-#
-# HSLLD is longitudinal (home visits HV1-HV7) and the ACTIVITY changes with the visit, so a
-# 0.73-word register gap rides along with age. Hold the activity fixed and the age curve is
-# clean again: MT alone gives 3.52 -> 3.81 -> 4.02 across 5-6/7-8/9-10. (The note in
-# docs/data/split_v2.md that HSLLD is "monotone internally" was wrong: within HSLLD it falls
-# 3.73 -> 3.40, and it falls WITHIN CHILD too -- of 25 children present in both bins only 9
-# rise, median delta -0.087.)
-#
-# The peer dyads are the same problem on the corpus axis rather than the activity axis:
-# Garvey's per-child MLU at `5-6` is 5.52 against HSLLD's 3.20, so it inflates whichever bin
-# it lands in. Peer register is real and worth having -- it is just not a reference level.
-# It stays in the dataset, in the split and in the replay seeds, where `replay_score
-# --by-prompt-role` reads the peer condition SEPARATELY instead of averaging it in.
-#
-# Measured effect of this rule on the v3 TEST bands (see docs/data/filtering.md):
-#   MLU        2.86/3.23/3.59/3.80/3.43  ->  2.87/3.45/3.64/3.90/3.98   MONOTONE
-#   band SD    .62/.70/.90/.70/.48       ->  .59/.52/.70/.70/.77
-#   mean resolution d over 4 metrics x 4 pairs   +0.213 -> +0.352
-# Cost: `9-10` drops to 36 children / 78 utterances per child, below the 60-children
-# sufficiency point, so read that bin through paired replay rather than the band.
-
-# HSLLD activity codes admitted to the band. MT = meal time: the only activity present in
-# usable quantity at every school-age bin, and the one whose within-activity age curve is
-# monotone. TP/ET/MD stay in the dataset.
+# ---- BAND scope: the files that may set a per-age reference level ----------------------
+# Stricter than `is_conversational`: a reference level has to hold the register constant across
+# ages. HSLLD's activity changes with the home visit (and so with age), and only meal time is
+# present at every school age, so only HSLLD meal time counts; the peer dyads (both speakers are
+# target children) are a different register and are left out too.
 _HSLLD_BAND_ACTIVITIES = {"MT"}
-
-# Peer-dyad corpora: both speakers are @ID Target_Child. Excluded from the band only.
 _PEER_DYAD_CORPORA = {"Garvey", "Evans"}
 
 
 def is_band_register(corpus: str, file_path: str) -> bool:
-    """True if this file may contribute to a REFERENCE BAND.
-
-    Strictly narrower than `is_conversational`: that keeps a file in the dataset, this keeps
-    it in the measuring stick. A file can legitimately be child conversation and still be
-    the wrong thing to average into a per-age reference level."""
+    """True if this file may contribute to a per-age reference level (see above)."""
     if corpus in _PEER_DYAD_CORPORA:
         return False
     if corpus == "HSLLD":
@@ -255,15 +204,11 @@ def is_band_register(corpus: str, file_path: str) -> bool:
     return True
 
 
-# ---- Speaker roles: who ELSE is in the room (2026-09-03) ----------------------------
-# CHILDES conversation is not two-party. Collapsing every non-CHI speaker to "adult"
-# labels siblings, playmates and -- in the peer corpora -- a second target child as
-# adults. The role is not guesswork: CHAT records it in @ID field 8. Measured effect of
-# the collapse before this existed: 10-19% of the `adult` channel's tokens on the v2
-# TEST side were a child speaking (docs/data/sft_corpus.md 6).
+# ---- Speaker roles: who ELSE is in the room ------------------------------------------
+# CHILDES conversation is not two-party: siblings, playmates and, in the peer corpora, a second
+# target child are children, not adults. CHAT records the role in @ID field 8.
 
-# extract_childes.CHILD_SPEAKER duplicated here on purpose: extract_childes imports this
-# module, so importing back would be circular.
+# the same code as chat_io.CHILD_SPEAKER, kept here so this module imports nothing from the pipeline
 CHILD_SPEAKER_CODE = "CHI"
 
 CHILD_SPEAKER_ROLES = {
@@ -403,10 +348,7 @@ def resolve_child_uid(file_path: str, corpus: str, child_id_stem: str) -> str:
     if corpus in _STEM_DYAD_CORPORA:
         # the CHI half of a dyad is the stem's first 3 letters (amyann -> amy)
         return f"{corpus}::pfx={child_id_stem[:3].lower()}"
-    if corpus in ("Nippold", "Ko"):
-        return f"{corpus}::bd={bd}" if bd else f"{corpus}::stem={child_id_stem}"
     # Gleason: stem already collapses the Dinner/Father/Mother settings.
-    # Gillam/POLER: stem (dedup uncertain).
     if corpus == "Demetras2":
         # <Corpus>/<child>/<father|mother>/<file>.cha -- the child is the grandparent dir
         parts = pathlib.PurePath(file_path.replace("\\", "/")).parts

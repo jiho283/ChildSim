@@ -50,12 +50,12 @@ TalkBank account (https://talkbank.org).
 
 **By hand (how we downloaded them).** For each corpus, open its DOI link, log in, download the transcript zip (its
 path on TalkBank is in the table) and unpack it so that the corpus folder keeps its name: `data/raw/eng/<Corpus>/`
-for Gleason, HSLLD, OCSC and Sachs and `data/raw/train/eng/<Corpus>/` for the other 34, as we had them. The split goes
-by corpus name, so either folder works, and `scripts/rebuild_slots.py` finds a transcript that sits in the other
-folder or one level deeper. Then check the download:
+for Gleason, HSLLD, OCSC and Sachs and `data/raw/train/eng/<Corpus>/` for the other 34, as we had them. Keep exactly
+this placement: the training sample depends on it (`scripts/build_sft_corpus.py` takes turns in file order,
+`data/raw/train` first, with seeded per-child caps). Then check the download:
 
 ```bash
-python scripts/check_raw.py   # lists each corpus as ok / MISSING / INCOMPLETE, and any other corpora found
+python scripts/check_raw.py   # lists each corpus as ok / MISSING / INCOMPLETE / WRONG ROOT, and any other corpora found
 ```
 
 **With the downloader.** `scripts/download_childes.py` logs in with `TALKBANK_EMAIL` / `TALKBANK_PASSWORD` from `.env`
@@ -63,15 +63,12 @@ python scripts/check_raw.py   # lists each corpus as ok / MISSING / INCOMPLETE, 
 TalkBank's login page, which changes; if it fails, download by hand.
 
 ```bash
-python scripts/download_childes.py --unpack                # -> data/raw/eng/
-python scripts/download_childes.py --unpack --split train  # -> data/raw/train/eng/
+python scripts/download_childes.py --unpack   # each corpus into data/raw/eng/ or data/raw/train/eng/, as above
 ```
 
-Its lists hold more corpora than the paper uses; `scripts/split_corpora.py --paper` keeps only the 38 (an extra
-corpus would otherwise join the training side).
-
-**Is it the paper's data?** TalkBank revises transcripts from time to time. Two checks in `run/01_data.sh` tell
-whether a download reproduces our data: `scripts/rebuild_slots.py` compares every replay opening with its SHA-1, and
+**Is it the paper's data?** TalkBank revises transcripts from time to time. Three checks in `run/01_data.sh` tell
+whether a download reproduces our data: `scripts/rebuild_slots.py` compares every replay opening with its SHA-1,
+`scripts/harvest_seeds.py` does the same for the adult example turns of the free conversations, and
 `scripts/check_raw.py --built` checks that the 30,000 CHILDES turns all training runs use are in the rebuilt SFT
 corpus.
 
@@ -158,6 +155,7 @@ python scripts/build_saxe_booklet.py --validate
 | Path | What |
 |---|---|
 | `data/seeds/replay_contexts_v2test.pointers.json` | replay openings (the paper uses the 1,534 at ages 4–10): ids, metadata, SHA-1 of their text (`scripts/rebuild_slots.py`) |
+| `data/seeds/dialogue_seeds.pointers.json` | adult example turns of the free conversations' adult simulator: per age and rank, count, corpora, SHA-1 of the text (`scripts/harvest_seeds.py`) |
 | `data/steer/kl/stories.json`, `story_traces_*.json` | two-option stories and their traces (training story rows) |
 | `data/steer/kl/episodes*.json`, `episode_traces*.json` | ToM story episodes (Gemini-written) and the model's traces on them |
 | `data/steer/kl/subset*.json` | which CHILDES slots (ids only) enter each training corpus |
@@ -198,23 +196,24 @@ the steps are independent enough to run one at a time):
 ### Tables and figures
 
 Table numbers are those of the paper PDF. `run/07_tables.sh` runs the table scripts in order (`run/08_human_eval.sh`
-for Tables 22–27).
+for Tables 22–26). Table 27 (exploratory judge runs) is not reproduced by this release.
 
 | Paper | Script (output under `data/generated/eng/paper/review_cpu/` or `data/train_runs/review_cpu/`) |
 |---|---|
 | Tables 1, 14 (ages 4 and 5–6) | `scripts/paper/review_final_1115.py` (via `review_short_cpu.py`; 10,000 bootstrap draws) |
-| Tables 1, 13 (ages 7–8 and 9–10) | `scripts/paper/review1120_at4gyo.py`, `review_levels_1115.py`, `review_clause_paper.py` |
+| Tables 1, 13 (ages 7–8 and 9–10) | `scripts/paper/review1120_at4gyo.py`, `review_clause_paper.py` |
 | Tables 2–5, 7 | `scripts/paper/data_tables.py` |
 | Table 6 | `scripts/paper/contamination_audit.py` |
 | Tables 10, 11, 37 and the prompted, turns-only and answer-only rows of Tables 1, 13, 14, 31 | `scripts/paper/arm_stats.py` |
 | Tables 12, 16 | `scripts/paper/talk_reference.py` |
 | Table 15 | `scripts/paper/review_reanalysis_1115.py` (age-4 children: `review_booklet_stats.py`) |
 | Table 17 | `scripts/paper/talk_per_run.py` |
-| Tables 18, 31, 33 | `scripts/paper/review1117_talk.py`, `review1118_talk.py`, `review1118_booklet.py` |
+| Tables 18, 31, 33 | `scripts/paper/review1117_talk.py` (incl. the random-direction rows of Table 18), `review1118_talk.py`, `review1118_booklet.py` |
 | Table 19 | `scripts/paper/tom_by_category.py` |
-| Table 20 | `scripts/paper/review_error_types_1115.py` (Gemini judge), `review1118_errors.py` |
-| Table 21 | `scripts/saxe_booklet_score.py --validate-judge` (in `run/04_tom_test.sh`) |
-| Tables 22, 25–27 | `scripts/human_eval/analyze.py` (+ `judge_runs.py` for the LLM columns) |
+| Table 20 | `scripts/paper/review_error_types_1115.py` (Gemini judge), `review1118_errors.py`; GPT second rater: `scripts/saxe_error_types.py --judge gpt --children-only` (in `run/04_tom_test.sh`) |
+| Table 21 | `scripts/saxe_booklet_score.py --validate-judge --judge-backend gemini` / `gpt` (in `run/04_tom_test.sh`) |
+| Tables 22, 25, 26 | `scripts/human_eval/analyze.py` (+ `judge_runs.py` for the LLM columns) |
+| Appendix E.3 (speed exclusions, rater groups) | `scripts/human_eval/speed_check.py`, `rater_groups.py` |
 | Tables 23, 24 | `scripts/human_eval/item_counts.py` |
 | Tables 28, 29, 32 and the calibration columns of Tables 31, 34 | `scripts/paper/calib_tables.py` |
 | Tables 30, 34 (ToM test) | `scripts/paper/steer_transfer.py` |
@@ -222,14 +221,17 @@ for Tables 22–27).
 | Table 38 | `scripts/paper/review_trace_answer.py` |
 | Table 39 | `scripts/paper/random_draws.py` |
 | Table 40 | `scripts/paper/review1118_pooled.py` |
+| Appendix F.6 (talk cost of text in the trace) | `scripts/paper/text_trace_talk.py` |
 | Figures | `scripts/paper/make_figs.py` (values typed in from the tables) |
 
 ## Layout
 
 ```
-scripts/            data preparation, scoring, generation (generate.py: API backends; generate_vllm.py: local)
+scripts/            data preparation, scoring, generation (generate.py: API backends and replay prompts; local models
+                    run through steer/form_steer.py and saxe_booklet_run.py --backend hf-steer)
 scripts/train/      trace corpora, episode corpora, SFT (sft.py), adapter merge
-scripts/steer/      directions, calibration, schedules (belief_steer.py), steered talk (form_steer.py)
+scripts/steer/      directions, calibration, schedules (belief_steer.py), steered talk (form_steer.py),
+                    free conversations (free_chat.py)
 scripts/paper/      table scripts, arm assembly, snapshot of the ToM-test arms
 scripts/human_eval/ items, rating page (page_template.html, apps_script.gs), analysis, LLM judges
 run/                the pipeline, in order

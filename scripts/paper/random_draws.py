@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Trace-only steering with the reality-bias direction r and with random directions, per run and draw (Table J1):
+"""Trace-only steering with the reality-bias direction r and with random directions, per run and draw (Table 39):
 strength at 4 (and 5-6) from the schedules, the lowest false-belief accuracy on the calibration stories at 4 over the
-strength grid, ToM-test level and false-belief items at 4 and 5-6, and W1 of the talk at 4 and 5-6.
+strength grid, ToM-test level and false-belief items at 4 and 5-6, and W1 of the talk at 4 and 5-6 (every opening
+the folder answered).
 
-ToM test: same item sets as the main ToM tables. W1: read from the final table output (review_final_1115.py with
-REVIEW_STEM=final_1118, run it first), which scores every arm on the same conversation openings.
+ToM test: same item sets as the main ToM tables.
 
   python scripts/paper/random_draws.py      -> data/generated/eng/paper/review_cpu/random_draws.{json,md}
 """
@@ -17,23 +17,24 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts")); sys.path.insert(0, str(ROOT / "scripts/paper"))
 import review_booklet_stats as RB  # noqa: E402
+import review_replay_stats as RR  # noqa: E402
 
 OUT = ROOT / "data/generated/eng/paper/review_cpu"
 STEER = ROOT / "data/steer"
-FINAL = OUT / "final_1118.json"
 BINS = ["4", "5-6"]
 F = "_frozen_1113/"
 REF = F + "BALR_27b_at4own"          # fixes the items the model was given
 NM = {"1": "27b_at4own", "2": "27b_at4nokl_s2own", "3": "27b_at4nokl_s3own"}
-SEED = {"1": "s0", "2": "s2", "3": "s3"}
-# (direction, run, ToM-test arm, calibration key, W1 label in the final table output)
-ROWS = [("r", "1", F + "pre1110/BALT_s0", NM["1"] + "T", "trace-only s0"),
-        ("r", "2", F + "pre1110/BALT_s2", NM["2"] + "T", "trace-only s2"),
-        ("r", "3", F + "BALT_27b_at4nokl_s3own", NM["3"] + "T", "trace-only s3")]
-ROWS += [("Draw 1", r, F + f"BALT_{NM[r]}R", NM[r] + "RT", f"trace-only random {SEED[r]}") for r in "123"]
-ROWS += [(f"Draw {i}", "1", F + f"BALT_27b_at4ownR{d}", f"27b_at4ownR{d}T", f"random draw {d} s0")
+# (direction, run, ToM-test arm, calibration key, talk folder under data/generated/eng)
+ROWS = [("r", "1", F + "pre1110/BALT_s0", NM["1"] + "T", "steer/q27_27b_at4ownT_steered"),
+        ("r", "2", F + "pre1110/BALT_s2", NM["2"] + "T", "steer/q27_27b_at4nokl_s2ownT_steered"),
+        ("r", "3", F + "BALT_27b_at4nokl_s3own", NM["3"] + "T", "steer/hfT_27b_at4nokl_s3ownT")]
+ROWS += [("Draw 1", r, F + f"BALT_{NM[r]}R", NM[r] + "RT", t) for r, t in
+         (("1", "steer/q27_27b_at4ownRT_steered"), ("2", "steer/hfT_27b_at4nokl_s2ownRT"), ("3", "steer/hfT_27b_at4nokl_s3ownRT"))]
+ROWS += [(f"Draw {i}", "1", F + f"BALT_27b_at4ownR{d}", f"27b_at4ownR{d}T", f"steer/hfT_27b_at4ownR{d}T")
          for i, d in enumerate((3010, 3011, 3012, 3013), start=2)]
 UNSTEERED = {"1": "HF_27b_at4nokl_s0", "2": "HF_27b_at4nokl_s2", "3": "HF_27b_at4nokl_s3"}
+UNSTEERED_TALK = {"1": "steer/q27_27b_at4nokl_hf", "2": "steer/hf_27b_at4nokl_s2", "3": "steer/hf_27b_at4nokl_s3"}
 
 
 def calib_min(key, b="4"):
@@ -50,6 +51,14 @@ def alpha(key, b):
     return c["alpha"] if c else None
 
 
+def w1(folder, b):
+    """W1 between the folder's turn lengths and the real children's, on every opening it answered"""
+    X = RR.load(folder, b)
+    if not X:
+        return None
+    return RR.w1(np.array([len(v["gen"]) for v in X.values()]), np.array([len(v["gold"]) for v in X.values()]))
+
+
 def f2(x):
     return "--" if x is None else f"{x:.2f}".replace("0.", ".", 1)
 
@@ -59,10 +68,9 @@ def fa(x):
 
 
 def main():
-    meta, _ = RB.battery_meta()
+    meta = RB.battery_meta()
     kids = RB.load_kids(meta)
     ref = RB.load_model(REF, meta)
-    W = json.loads(FINAL.read_text())["speech"]
     sets = {}
     for b in BINS:
         given = {q for ep in ref[b].values() for e in ep.values() for q in e}
@@ -84,16 +92,15 @@ def main():
         J["children"][b] = {"level": float(np.nanmean(cr)), "fb": float(np.nanmean(cr[fb]))}
         u = [tom(a, b) for a in UNSTEERED.values()]
         J["unsteered"][b] = {"level": float(np.mean([x["level"] for x in u])), "fb": float(np.mean([x["fb"] for x in u])),
-                             "w1": float(np.mean([W[b]["levels"][f"alpha 0 {SEED[r]}"]["w1"] for r in UNSTEERED]))}
-    for dirn, run, arm, key, wlab in ROWS:
+                             "w1": float(np.mean([w1(t, b) for t in UNSTEERED_TALK.values()]))}
+    for dirn, run, arm, key, talk in ROWS:
         row = {"direction": dirn, "run": run, "arm": arm, "alpha": {b: alpha(key, b) for b in BINS},
                "calib_min_4": calib_min(key)}
         for b in BINS:
             row[b] = tom(arm, b)
-            lv = W[b]["levels"].get(wlab)
-            row[f"w1_{b}"] = lv["w1"] if lv else None
+            row[f"w1_{b}"] = w1(talk, b)
         J["rows"].append(row)
-    L = ["# Trace-only steering: r against random directions, per run and draw (Table J1)", "",
+    L = ["# Trace-only steering: r against random directions, per run and draw (Table 39)", "",
          "| direction | run | alpha 4 | alpha 5-6 | calib. min 4 | level 4 | FB 4 | level 5-6 | FB 5-6 | W1 4 | W1 5-6 |",
          "|---|---|---|---|---|---|---|---|---|---|---|",
          "| Children | -- | -- | -- | -- | " + " | ".join(f2(J["children"][b][k]) for b in BINS for k in ("level", "fb")) + " | 0 | 0 |"]

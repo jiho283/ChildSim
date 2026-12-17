@@ -43,11 +43,11 @@ def main() -> None:
     book = json.loads(Path(a.booklet).read_text())
     steps = {s["id"]: s["steps"] for b in book["booklets"] for s in b["stories"]}
     ST, UN = load(a.steered), load(a.unsteered)
-    calm = lambda x: re.sub(r"\.?\s*!+", ".", re.sub(r"\?!+", "?", x.strip()))
+    calm = lambda x: re.sub(r"\.?\s*!+", ".", re.sub(r"\?!+", "?", x.strip()))  # noqa: E731
     units = {}
     for story, grp, pre, q1, mid, q2 in BI.SAXE_UNITS:
         units[(story, steps[story][q2]["qid"])] = (q1, q2)
-    out, meta, miss = [], {}, 0
+    out, pairs, miss = [], collections.Counter(), 0
     for it in items:
         k = key[it["id"]]; story, q2id = k["unit"].split(":"); q1, q2 = units[(story, q2id)]
         S = steps[story]; y, o = k["pair"].split("|"); rep = k["rep"]
@@ -56,19 +56,18 @@ def main() -> None:
         for s in "AB":   # the steered answers reproduce the item text
             st = [calm(ST[(story, side_bin[s], rep, S[q]["qid"])]["response"]) for q in (q1, q2)]
             assert st == it[s], (it["id"], s)
-        new, got = dict(it), {}
+        new, ok = dict(it), True
         for s in "AB":
             rs = [UN.get((story, side_bin[s], rep, S[q]["qid"])) for q in (q1, q2)]
             if not all(r and r["response"].strip() for r in rs):
-                got = None; break
-            new[s] = [calm(r["response"]) for r in rs]; got[s] = [r["score"] for r in rs]
-        if got is None:
+                ok = False; break
+            new[s] = [calm(r["response"]) for r in rs]
+        if not ok:
             miss += 1; continue
-        out.append(new)
-        meta[it["id"]] = {"pair": k["pair"], "older": older_side, "concept": k["concept"], "tom_un": got, "tom_st": k["tom"]}
+        out.append(new); pairs[k["pair"]] += 1
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(out, ensure_ascii=False))
-    Path(a.out).with_suffix(".meta.json").write_text(json.dumps(meta, indent=1))
-    print("items", len(out), "missing", miss, collections.Counter(m["pair"] for m in meta.values()))
+    print("items", len(out), "missing", miss, dict(pairs))
 
 
 if __name__ == "__main__":

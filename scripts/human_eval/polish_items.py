@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Human evaluation, step 2b: restore capitalization + punctuation and add a context-aware literal Korean translation.
+"""Human evaluation, step 2b: restore capitalization and punctuation in parts 1 and 2 (tasks 1-2).
 
 build_items.py strips every line to lowercase words (CHILDES has no punctuation in the merged turns, a simulator writes
-full punctuation -- left alone, raters would spot transcription style instead of children). Here the SAME prompt then
-restores capitals and punctuation for every line of an item, real and simulated alike, in one call per item: the two task-1
+full punctuation -- left alone, raters would spot transcription style instead of children). Here the SAME prompt restores
+capitals and punctuation for every line of an item, real and simulated alike, in one call per item: the two task-1
 candidates are punctuated in the same call, next to the same context. The words may not change -- each restored line must
-normalize back to its input (build_items.norm), or the line gets a fixed minimal touch (capital, I, full stop -- plain()) and is counted.
-The Korean line is a literal translation read in the context of the excerpt (who speaks to whom, what "this"/"it" points
-to), still keeping fragments, errors, repetitions and fillers as they are. It is shown under the English in the Korean UI
-only; answers record the UI language, so raters who saw it can be analysed apart.
+normalize back to its input (build_items.norm), or the line gets a fixed minimal touch (capital, I, full stop -- plain())
+and is counted. Tasks 4 and 5 are simulator text on both sides and are shown as generated.
+The prompt also asks for a Korean line per input line; it is discarded, and kept in the prompt only because the study's
+items were punctuated with this exact prompt.
 
   GEMINI_ROUTE=gateway python scripts/human_eval/polish_items.py   -> rewrites data/human_eval/items.json in place
-                                                                    (lines punctuated; parallel `ko` arrays; cache polish_cache.json)
+                                                                    (cache data/human_eval/polish_cache.json)
 """
 from __future__ import annotations
 
@@ -41,31 +41,15 @@ SYS = ("You prepare transcribed conversations between young children and adults 
        "children (answering the same question, or each in their own conversation); if they already have punctuation, return "
        "them unchanged in en.\n"
        'Reply with JSON only: {"lines": [{"en": "...", "ko": "..."}, ...]} -- one entry per input line, same order.')
-WHO_KO = {"Adult": "Adult", "Child": "Child", "Other child": "Other child"}
-
-
 def segments(it, task):
-    """[(label, list-of-lines, setter)] in display order."""
+    """[(label, list-of-lines, setter)] in display order (tasks 1-2)."""
     segs = []
-    if task == 5:                                        # a Saxe story read aloud + the simulator's answers: translated only
-        segs.append(("Adult (reads a story)", it["story"], lambda en, ko: it.update(story_ko=ko)))
-        segs.append(("Adult (question 1)", [it["q1"]], lambda en, ko: it.update(q1_ko=ko[0])))
-        segs.append(("Adult (story, then question 2)", it["mid"] + [it["q2"]], lambda en, ko: it.update(mid_ko=ko[:-1], q2_ko=ko[-1])))
-        for k in ("A", "B"):
-            segs.append((f"Child {k} (a different child; answers to questions 1 and 2)", it[k], lambda en, ko, k=k: it.update({f"{k}_ko": ko})))
-        return segs
-    if task in (3, 4):                                   # simulator text on both sides: shown as generated, translated only
-        if task == 3:
-            segs.append(("Adult (question)", [it["question"]], lambda en, ko: it.update(question_ko=ko[0])))
-        for k in ("A", "B"):
-            segs.append((f"Child {k} (a different child)", it[k], lambda en, ko, k=k: it.update({f"{k}_ko": ko})))
-        return segs
     turns = it["context"] if task == 1 else it["turns"]
     for t in turns:
-        segs.append((t["who"], t["lines"], lambda en, ko, t=t: t.update(lines=en, ko=ko)))
+        segs.append((t["who"], t["lines"], lambda en, t=t: t.update(lines=en)))
     if task == 1:
         for k in ("A", "B"):
-            segs.append((f"Child -- Reply {k}", it[k], lambda en, ko, k=k: it.update({k: en, f"{k}_ko": ko})))
+            segs.append((f"Child -- Reply {k}", it[k], lambda en, k=k: it.update({k: en})))
     return segs
 
 
@@ -92,7 +76,7 @@ def polish(be, it, task, cache):
             arr = json.loads(re.search(r"\{.*\}", o, re.S).group(0))["lines"]
             if len(arr) == len(flat):
                 out = [{"en": str(a.get("en", "")), "ko": str(a.get("ko", ""))} for a in arr]
-                if task in (3, 4, 5) or all(words(a["en"]) == words(ln) for a, (_, ln) in zip(out, flat)):
+                if all(words(a["en"]) == words(ln) for a, (_, ln) in zip(out, flat)):
                     break
         except Exception:  # noqa: BLE001
             continue
@@ -100,13 +84,13 @@ def polish(be, it, task, cache):
         return key, None, len(flat)
     bad, i = 0, 0
     for _, lns, setter in segs:
-        en, ko = [], []
+        en = []
         for ln in lns:
             a = out[i]; i += 1
-            ok = task in (3, 4, 5) or words(a["en"]) == words(ln)
+            ok = words(a["en"]) == words(ln)
             bad += not ok
-            en.append(a["en"] if ok else plain(ln)); ko.append(a["ko"])
-        setter(en, ko)
+            en.append(a["en"] if ok else plain(ln))
+        setter(en)
     return key, out, bad
 
 
@@ -116,7 +100,7 @@ def main():
     items = json.loads((HE / "items.json").read_text())
     cp = HE / "polish_cache.json"
     cache = json.loads(cp.read_text()) if cp.exists() else {}
-    jobs = [(it, t) for t in (1, 2, 3, 4, 5) for it in items.get(f"task{t}", [])]
+    jobs = [(it, t) for t in (1, 2) for it in items.get(f"task{t}", [])]
     fails = kept_lower = 0
     with ThreadPoolExecutor(max_workers=12) as ex:
         for key, out, bad in ex.map(lambda j: polish(be, j[0], j[1], cache), jobs):
@@ -127,7 +111,7 @@ def main():
     cp.write_text(json.dumps(cache, ensure_ascii=False))
     (HE / "items.json").write_text(json.dumps(items, ensure_ascii=False))
     n = sum(len(t["lines"]) for it in items["task1"] for t in it["context"]) + sum(len(it["A"]) + len(it["B"]) for it in items["task1"]) \
-        + sum(len(t["lines"]) for it in items["task2"] for t in it["turns"])     # tasks 1-2 only: 3-5 keep their English as generated
+        + sum(len(t["lines"]) for it in items["task2"] for t in it["turns"])
     print(f"{len(jobs)} items polished ({fails} failed, kept lowercase), {kept_lower} of {n} lines given the minimal touch (word check failed)")
 
 

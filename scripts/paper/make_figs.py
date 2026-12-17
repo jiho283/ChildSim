@@ -1,11 +1,13 @@
-"""Print versions of Figures 1, 3 and the calibration figure for the ACL LaTeX build.
-Data are copied from the chart scripts of the HTML paper (v1.130)."""
+"""Figures 1, 3 and the calibration figure (PDF). The plotted values are written out below.
+  python scripts/paper/make_figs.py <out_dir>"""
 import sys, matplotlib
+from pathlib import Path
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 OUT = sys.argv[1]
+Path(OUT).mkdir(parents=True, exist_ok=True)
 COL, TXT = 3.03, 6.3          # ACL column / text width (in)
 C = dict(ink="#17191c", ink2="#464a52", ink3="#767a82", rule="#d6d7cf", accent="#23527c",
          r="#1f6fb2", rand="#c2571a", none="#8a8f98", api="#7a4fb0", child="#17191c")

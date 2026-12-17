@@ -1,36 +1,23 @@
 #!/usr/bin/env python3
-"""Harvest REPLAY contexts from CHILDES — real conversation prefixes that end right
-before a child turn.
+"""Harvest the conversation openings: real CHILDES conversation that ends right before a child turn.
 
-`generate.py --task replay` drops the LLM-under-test into exactly that child slot:
-the gold history (real adult turns + the real child's own earlier turns) is the
-input, and the model generates only the next child turn. Each generated turn is
-PAIRED with the real child's utterance from the same slot.
+Each slot holds up to --context-turns real turns (adults, other children and the child's own earlier
+turns) and the real child's next turn as `gold`; the model under test generates only that turn, and
+every generated turn is paired with the real child's turn from the same slot. Turns have three roles
+(`child` / `peer` / `adult`), both children of a peer dyad are harvested as targets, each turn carries
+its activity tag (activity_tag.py), and task / monologue turns are dropped (task_filter.py), as on the
+training side. Files are kept only if they are conversation by typically developing children.
 
-Why this protocol exists (vs the free-running scripted interviewer):
-  + register-perfect — the elicitation context IS the norming corpus (real,
-    contingent adult follow-ups; no scripted-seed register gap);
-  + paired comparison — every generated turn has the real child's answer in the
-    same context (matched-pair stats instead of marginal band-vs-band);
-  + no self-history contamination — slots are independent, so the model's own
-    outputs never distort the dialogue.
-  − construct shift — the real child's earlier turns in context are in-context
-    style demonstrations, so replay measures *imitation with context*, not the
-    model's *prior* developmental model (that is free-run's job; the replay-vs-
-    free-run gap is itself a diagnostic);
-  − contamination risk — CHILDES is public; the model may have memorized the
-    transcript and recall the true continuation (replay_score.py reports a
-    gold-overlap metric to flag this).
+The released openings (data/seeds/replay_contexts_v2test.pointers.json) were harvested from the eight
+test corpora with
 
-Defaults match the production dataset filters: conversation-only + TD-only.
+  python scripts/harvest_replay.py --raw-dir data/raw data/raw/train \
+      --corpus Bliss Evans Fletcher Garvey Gleason HSLLD Warren Wells --per-bin 500 --per-file 3 \
+      --out data/seeds/replay_contexts_v2test.json
 
-Usage:
-  python scripts/harvest_replay.py --per-bin 150                 # all eng corpora
-  python scripts/harvest_replay.py --corpus Gleason --per-bin 20 # quick/test
-  -> data/seeds/replay_contexts.json
-
-Turn roles are three-valued as of 2026-09-03 (`child` / `peer` / `adult`) and both halves
-of a peer dyad are harvested as gold. `--single-target` restores the old *CHI-only pass.
+and turned into text-free pointers with rebuild_slots.py --make-pointers. The sample is seeded and
+taken in file order, walking --raw-dir in the order given, so it depends on which root each corpus
+sits in (check_raw.py).
 """
 from __future__ import annotations
 
@@ -60,9 +47,7 @@ from task_filter import filter_slots, load_echo_lexicon, print_removal_report  #
 
 # Turn roles. `child` is the target whose next turn gets generated; `peer` is any OTHER
 # child in the room (sibling, playmate, or -- in the peer dyads -- a second target
-# child); `adult` is everyone else. Before the split existed, `peer` was folded into
-# `adult`, which on the v2 TEST side mislabelled 10-19% of the interlocutor channel's
-# tokens (docs/data/sft_corpus.md 6).
+# child); `adult` is everyone else.
 PROMPT_ROLES = ("adult", "peer")
 
 
@@ -180,39 +165,26 @@ def slots_from_turns(turns: list[dict], meta: dict, lang: str,
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--raw-dir", nargs="+", default=["data/raw"],
-                    help="raw CHAT roots. The v2 corpus sides span BOTH data/raw and "
-                         "data/raw/train, so a v2-consistent harvest needs both")
-    ap.add_argument("--languages", nargs="+", default=["eng"])
+    ap.add_argument("--raw-dir", nargs="+", default=["data/raw", "data/raw/train"],
+                    help="raw CHAT roots (holding <lang>/<Corpus>/...), walked in this order")
     ap.add_argument("--corpus", nargs="+", default=None,
                     help="restrict to these corpora (default: all conversational)")
-    ap.add_argument("--per-bin", type=int, default=150, help="slots sampled per (lang, bin)")
-    ap.add_argument("--per-file", type=int, default=3, help="max slots kept per file (anti-dominance)")
+    ap.add_argument("--per-bin", type=int, default=500, help="slots sampled per (lang, bin)")
+    ap.add_argument("--per-file", type=int, default=3, help="max slots kept per file and target child")
     ap.add_argument("--context-turns", type=int, default=8, help="max real turns of gold context per slot")
     ap.add_argument("--min-context", type=int, default=2, help="min context turns for a usable slot")
-    ap.add_argument("--keep-task-turns", action="store_true",
-                    help="do NOT drop task-solving / monologue turns (see "
-                         "scripts/task_filter.py). Default drops them, matching the SFT side")
-    ap.add_argument("--single-target", action="store_true",
-                    help="read only *CHI, ignoring a second @ID Target_Child. Reproduces "
-                         "the pre-2026-09-03 behaviour; halves the peer corpora")
-    ap.add_argument("--include-clinical", action="store_true",
-                    help="keep SLI/epilepsy files (default: TD-only, matching production)")
-    ap.add_argument("--register", default="conversation", choices=["conversation", "all"],
-                    help="default conversation-only, matching the production dataset")
-    ap.add_argument("--out", default="data/seeds/replay_contexts.json")
+    ap.add_argument("--out", default="data/seeds/replay_contexts_v2test.json")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
     rng = random.Random(args.seed)
-    # Same filter as the SFT side, byte-identical rules -- otherwise the training target
-    # and the eval target are drawn from different populations (scripts/task_filter.py).
-    echo = None if args.keep_task_turns else load_echo_lexicon()
+    # the same task / monologue filter as the training side (scripts/task_filter.py)
+    echo = load_echo_lexicon()
     n_pre = 0
     why_all: Counter = Counter()
     by_corpus_all: dict = defaultdict(Counter)
     out: dict = {}
-    for lang in args.languages:
+    for lang in ["eng"]:
         pool: dict[str, list[dict]] = defaultdict(list)
         n_files = 0
         seen: set[str] = set()
@@ -231,15 +203,13 @@ def main() -> None:
             seen.add(dedup)
             if args.corpus and corpus not in args.corpus:
                 continue
-            if args.register == "conversation" and not is_conversational(corpus, str(path)):
+            if not is_conversational(corpus, str(path)):
                 continue
-            if not args.include_clinical and is_clinical_atypical(corpus, str(path)):
+            if is_clinical_atypical(corpus, str(path)):
                 continue
-            # One pass per target child. In the peer dyads (Garvey 45 files, Evans 22)
-            # BOTH speakers are @ID Target_Child with their own recorded ages, so reading
-            # only *CHI discards half the corpus -- and the scarcest register we have.
-            targets = ([CHILD_SPEAKER_CODE] if args.single_target
-                       else (target_children(str(path)) or [CHILD_SPEAKER_CODE]))
+            # One pass per target child: in the peer dyads (Garvey, Evans) both speakers are
+            # @ID Target_Child with their own recorded ages.
+            targets = target_children(str(path)) or [CHILD_SPEAKER_CODE]
             used = False
             for target in targets:
                 ft = file_turns(path, lang_root, target)
@@ -250,14 +220,13 @@ def main() -> None:
                                          args.context_turns, args.min_context)
                 if not slots:
                     continue
-                if echo is not None:
-                    n_pre += len(slots)
-                    slots, why, by_c = filter_slots(slots, echo)
-                    why_all.update(why)
-                    for c, v in by_c.items():
-                        by_corpus_all[c].update(v)
-                    if not slots:
-                        continue
+                n_pre += len(slots)
+                slots, why, by_c = filter_slots(slots, echo)
+                why_all.update(why)
+                for c, v in by_c.items():
+                    by_corpus_all[c].update(v)
+                if not slots:
+                    continue
                 rng.shuffle(slots)
                 # per_file caps per (file, target), i.e. per child, which is the
                 # anti-dominance unit that matters
@@ -276,15 +245,13 @@ def main() -> None:
             print(f"  {lang}/{b}: {len(kept)} slots (pool {len(slots)}, {kids} children"
                   f", {peer_prompted} peer-prompted, {partner} from a non-CHI target child)")
         print(f"[{lang}] {n_files} files used from {len(paths)} candidates")
-        if echo is not None and n_pre:
+        if n_pre:
             print_removal_report(n_pre, why_all, by_corpus_all)
 
     op = Path(args.out)
     op.parent.mkdir(parents=True, exist_ok=True)
     op.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"wrote -> {op}")
-    print(f"\nnext:  python scripts/generate.py --task replay --backend mock --bin 5-6 "
-          f"--replay-contexts {op}")
 
 
 if __name__ == "__main__":

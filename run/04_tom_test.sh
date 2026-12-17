@@ -40,8 +40,14 @@ for r in 1 2 3; do out=BALX_${NM[$r]}
 for b in 4 5-6; do booklet BALXA_27b_at4own $(model 1) $b 0 trace $(vec 1) --trace-prefix-json data/steer/trace_text_ability.json; done
 python scripts/paper/assemble_arm.py --arm BALXA_27b_at4own --alpha0 HF_27b_at4nokl_s0; score BALXA_27b_at4own
 
-# judge validation against the original coders on the children's own explanations (Table D3)
+# judge validation against the original coders on the children's own explanations (Table D3): the Gemini row, then the
+# GPT-5.6 Luna row (accuracy .895, kappa .77); both print their numbers, verdicts cached in data/external/saxe_tom_booklet/
 python scripts/saxe_booklet_score.py --validate-judge --judge-backend gemini
+python scripts/saxe_booklet_score.py --validate-judge --judge-backend gpt
+# second rater for the error-type labels (App. D.3): Gemini, then GPT-5.6 Luna, label the children's failed explanations;
+# the GPT run reports the agreement (raw .79, kappa .72) -> data/generated/eng/paper/saxe_error_types_gpt_children.{json,md}
+python scripts/saxe_error_types.py --children-only
+python scripts/saxe_error_types.py --judge gpt --children-only
 # appendix: answer-only at a fixed strength 16, age 4
 booklet BALA16_27b_at4own $(model 1) 4 16 answer $(vec 1)
 python scripts/paper/assemble_arm.py --arm BALA16_27b_at4own --bins 4; score BALA16_27b_at4own

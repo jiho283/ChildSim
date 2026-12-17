@@ -6,7 +6,7 @@
             the target / realized pass rate and the number of questions; the always-correct types; the "why?" follow-ups;
             the failed "why?" answers by kind of reason.
             Targets: Peterson, Wellman & Slaughter (2012, Table 1, typically developing children) for the scale tasks and the
-            second-order estimate, written out below (the values of multi_steer.TARGET), with the 7-8 cells of
+            second-order estimate, written out below (the values of agegraded_episodes.TARGET1), with the 7-8 cells of
             data/steer/targets_wl_78.json; sarcasm and the author estimates from agegraded_episodes.TARGET2.
   Table 36  talk: W1 (tokens) per age for the unsteered model, trace-only steering and the three training-to-fail variants,
             mean +- SD over training runs (one run for the reality-reasons variant).
@@ -31,7 +31,7 @@ OUT = ROOT / "data/generated/eng/paper/review_cpu"
 AGD = ROOT / "data/steer/agegraded"
 BINS = ["4", "5-6", "7-8", "9-10"]
 # Peterson, Wellman & Slaughter (2012) Table 1, typically developing groups (mean age 4.75 / 6.96 / 8.77; 9-10 keeps the
-# oldest group's rates); second-order belief: author estimate (multi_steer.TARGET["SO"]).
+# oldest group's rates); second-order belief: author estimate (agegraded_episodes.TARGET1["SO"]).
 PWS = {"DD": {"4": .9565, "5-6": .875, "7-8": .97, "9-10": 1.0}, "DB": {"4": .8261, "5-6": .9375, "7-8": .97, "9-10": 1.0},
        "KA": {"4": .7391, "5-6": 1.0, "7-8": 1.0, "9-10": 1.0}, "LFB": {"4": .4348, "5-6": .6875, "7-8": .85, "9-10": 1.0},
        "CFB": {"4": .4348, "5-6": .6875, "7-8": .85, "9-10": 1.0}, "HE": {"4": .2174, "5-6": .5, "7-8": .65, "9-10": .7931},

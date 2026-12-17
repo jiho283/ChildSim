@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""CHAT primitives + the ONE turn-merge implementation.
+"""CHAT primitives and the one turn-merge implementation.
 
-A leaf module: it imports nothing from the rest of the pipeline, so both
-`extract_childes` (which builds the band files) and `harvest_replay` (which builds the
-replay/SFT slots) can depend on it without a cycle. That matters because the merge rule
-"consecutive same-ROLE utterances are one turn" now has to be identical on both paths --
-the band files and the replay slots are the same speech divided two ways
-(docs/data/mlu.md 1.5), and a second copy of the rule would drift.
-
-`extract_childes` re-exports AGE_BINS / CHILD_SPEAKER / age_bin / corpus_for / _token_word
-so every existing `from extract_childes import ...` keeps working.
+A leaf module (it imports nothing from the rest of the pipeline), so that extract_childes (the
+utterance files) and harvest_replay (the slots) share one rule: consecutive utterances of the
+same speaker ROLE are one turn.
 """
 from __future__ import annotations
 
@@ -80,11 +74,9 @@ def merge_turns(utterances, classify_role, labels=None) -> list[dict]:
     Each turn carries `utts` (the constituent utterance strings, so the utterance grain
     stays recoverable) and `tokens_per_utt` alongside the joined `text`.
 
-    `labels` (optional) is a per-utterance annotation parallel to `utterances` -- currently
-    the (activity, source) pair from `activity_tag.utterance_activities`. A turn takes the
-    label of its FIRST utterance and records how many of its utterances disagree, so a turn
-    that straddles an activity boundary is visible instead of silently mixed. Callers that
-    pass nothing get exactly the pre-2026-09-10 turns."""
+    `labels` (optional) is a per-utterance annotation parallel to `utterances`: the
+    (activity, source) pair from `activity_tag.utterance_activities`. A turn takes the label
+    of its FIRST utterance and records how many of its utterances disagree."""
     turns: list[dict] = []
     for i, utt in enumerate(utterances):
         tokens = [w for w in (_token_word(t) for t in (utt.tokens or [])) if w]

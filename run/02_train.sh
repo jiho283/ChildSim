@@ -22,17 +22,19 @@ for i in 0 1; do python scripts/train/build_gold_rationale_corpus.py --split dev
 # python scripts/train/kl_data.py childvoice        # Gemini -> story_traces_child.json
 # python scripts/train/episode_data.py write                               # Gemini -> episodes.json
 # python scripts/train/episode_data.py write --set cov --n 450             # Gemini -> episodes_cov.json
-# python scripts/train/episode_data.py traces
-# python scripts/train/episode_data.py traces --episodes $K/episodes_cov.json --traces-out $K/episode_traces_cov.json
-python scripts/train/episode_data.py build --episodes $K/episodes.json $K/episodes_cov.json \
-    --dst data/train_sft_ep3 --subset-out $K/subset_ep3.json
-python scripts/train/episode_data.py tracedir --traces $K/episode_traces.json $K/episode_traces_cov.json \
+# python scripts/train/episode_data.py traces                              # Gemini -> episode_traces.json
+# python scripts/train/episode_data.py traces --episodes episodes_cov.json --traces-out episode_traces_cov.json
+# (file arguments of kl_data.py / episode_data.py are names inside $K; of at4_graded.py / agegraded_episodes.py, inside
+#  data/steer/agegraded)
+python scripts/train/episode_data.py build --episodes episodes.json episodes_cov.json \
+    --dst data/train_sft_ep3 --subset-out subset_ep3.json
+python scripts/train/episode_data.py tracedir --traces episode_traces.json episode_traces_cov.json \
     --trace-name gold_ep3 --dst data/train_sft_ep3
 
 # 3. (vllm env) the 27B model's own traces for the CHILDES rows of the subset (vLLM, tensor parallel 2)
-for s in 0 1 2; do CUDA_VISIBLE_DEVICES=$GPUS2 python scripts/train/build_gold_rationale_hf.py --model $M27 --engine vllm --tp 2 \
+for s in 0 1 2; do CUDA_VISIBLE_DEVICES=$GPUS2 python scripts/train/build_gold_rationale_hf.py --model $M27 --tp 2 \
     --slots-file $K/subset_ep3.json --shard $s --num-shards 3 --out-root data/train_sft/rationale/gold_27b; done
-for d in 0 1; do CUDA_VISIBLE_DEVICES=$GPUS2 python scripts/train/build_gold_rationale_hf.py --model $M27 --engine vllm --tp 2 \
+for d in 0 1; do CUDA_VISIBLE_DEVICES=$GPUS2 python scripts/train/build_gold_rationale_hf.py --model $M27 --tp 2 \
     --split dev --shard $d --num-shards 2 --out-root data/train_sft/rationale/gold_27b_dev; done
 T=data/train_sft/rationale/gold_ep3_27b/eng; mkdir -p $T
 for f in data/train_sft/rationale/gold_27b/eng/shard0*.jsonl data/train_sft/rationale/gold_27b_dev/eng/dev_shard0*.jsonl \
@@ -71,8 +73,19 @@ for s in 0 2 3; do out=$R/9b_AT4nokl$([ $s = 0 ] || echo _s$s)
     --out-dir $out; python scripts/train/merge_adapter.py --run $out --verify; done
 # training to fail by age: episode answers wrong at the literature rate of each age (released: data/steer/agegraded/)
 # python scripts/train/at4_graded.py annotate                         # Gemini -> agegraded/at4_episodes.json
-python scripts/train/agegraded_episodes.py build --assembled data/steer/agegraded/at4g78_assembled.json \
-    --traces-out data/steer/agegraded/at4g78_traces.json --dst data/train_sft_at4g78 --subset-out $K/subset_at4g78.json \
+# which child answers each question wrong (offline, seeded; reproduces the released *_assembled.json byte for byte).
+# 7-8 uses the W&L-based 7-8 targets; the other ages keep the first draw (--base ... --redraw 7-8).
+# python scripts/train/at4_graded.py assemble --assembled at4g_assembled.json
+# python scripts/train/at4_graded.py assemble --targets data/steer/targets_wl_78.json --base at4g_assembled.json \
+#     --redraw 7-8 --assembled at4g78_assembled.json
+# python scripts/train/at4_graded.py assemble --reasons reality --assembled at4gR_assembled.json
+# python scripts/train/at4_graded.py assemble --targets data/steer/targets_wl_78.json --reasons reality \
+#     --base at4gR_assembled.json --redraw 7-8 --assembled at4gR78_assembled.json
+# python scripts/train/at4_graded.py assemble --all-correct --iid --assembled at4c_assembled.json
+# for v in g78 gR78 c; do                                              # Gemini -> agegraded/at4${v}_traces.json
+#   python scripts/train/agegraded_episodes.py traces --assembled at4${v}_assembled.json --traces-out at4${v}_traces.json; done
+python scripts/train/agegraded_episodes.py build --assembled at4g78_assembled.json \
+    --traces-out at4g78_traces.json --dst data/train_sft_at4g78 --subset-out subset_at4g78.json \
     --trace-name gold_at4g78
 T=data/train_sft/rationale/gold_at4g78_27b/eng; mkdir -p $T
 for f in data/train_sft/rationale/gold_27b/eng/shard0*.jsonl data/train_sft/rationale/gold_27b_dev/eng/dev_shard0*.jsonl \
@@ -81,11 +94,11 @@ for s in 0 2 3; do CUDA_VISIBLE_DEVICES=$GPUS4 torchrun --nproc_per_node 4 scrip
     --sft-dir data/train_sft_at4g78 --slots-file $K/subset_at4g78.json --trace-dir data/train_sft/rationale/gold_at4g78_27b \
     --drop-rejected --seed $s --out-dir $R/27b_AT4g78_s$s; CUDA_VISIBLE_DEVICES="" python scripts/train/merge_adapter.py --run $R/27b_AT4g78_s$s --verify; done
 # appendix variants: reality-bias reasons (seed 0) and wrong answers at 4 and 5-6 only (seeds 0, 2, 3)
-python scripts/train/agegraded_episodes.py build --assembled data/steer/agegraded/at4gR78_assembled.json \
-    --traces-out data/steer/agegraded/at4gR78_traces.json --dst data/train_sft_at4gR78 --subset-out $K/subset_at4gR78.json \
+python scripts/train/agegraded_episodes.py build --assembled at4gR78_assembled.json \
+    --traces-out at4gR78_traces.json --dst data/train_sft_at4gR78 --subset-out subset_at4gR78.json \
     --trace-name gold_at4gR78
-python scripts/train/agegraded_episodes.py build --assembled data/steer/agegraded/at4c_assembled.json \
-    --traces-out data/steer/agegraded/at4c_traces.json --dst data/train_sft_at4c --subset-out $K/subset_at4c.json --trace-name gold_at4c
+python scripts/train/agegraded_episodes.py build --assembled at4c_assembled.json \
+    --traces-out at4c_traces.json --dst data/train_sft_at4c --subset-out subset_at4c.json --trace-name gold_at4c
 python scripts/paper/build_at4gyo.py            # -> data/train_sft_at4gyo, subset_at4gyo.json, gold_at4gyo{,_27b}
 for v in gR78 gyo; do
   T=data/train_sft/rationale/gold_at4${v}_27b/eng; mkdir -p $T

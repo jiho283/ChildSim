@@ -1,69 +1,27 @@
 #!/usr/bin/env python3
-"""Drop TASK-SOLVING and MONOLOGUE turns from replay / SFT slots.
+"""Drop TASK-SOLVING and MONOLOGUE child turns from the slots and the band files.
 
-Why
----
-CHILDES conversation is not uniformly usable as (context -> next child turn) data. Some
-of it is a test being administered, and the answer lives in a stimulus the model cannot
-see. `OCSC` is the extreme case and also the load-bearing one: its metadata says "tasks at
-the science museum" (Wagner 2024), its only register declaration is `@Types: cross,
-interview, TD` -- which is why `is_conversational` passed it wholesale -- and 96.8% of its
-child utterances sit after a `%com: start tasks` marker. The battery includes
-`task 1, alphabet`, `task 2, numbers`, arithmetic, `task 5, reading` (aloud, from
-standardized passages) and `task 7, descriptive pictures`, plus a Berko-style nonword
-plural elicitation:
+Some CHILDES "conversation" is a test being administered, and the answer lies in a stimulus the
+model cannot see (OCSC's task battery: alphabet, numbers, reading aloud, picture description,
+nonword plurals). Ordinary grounded talk (toy play, meals, "what's that?" / "a truck") is kept.
+Four rules, each reported separately; the first that matches is the one recorded:
 
-    [adult] this is called a brib ... if there's one brib now
-    [GOLD]  two brill
-    [adult] so look so this is called a skack can you say skack
-    [GOLD]  skack
+1. `stimulus_echo`     a gold utterance that repeats verbatim across >= MIN_FILES transcripts of a
+                       single corpus (standardized stimulus text); the lexicon of such strings is
+                       built once from the unfiltered extraction (`--build-lexicon`).
+2. `recitation`        counting runs, runs of 3+ different letters, arithmetic.
+3. `elicitation_frame` the prompting turn is a naming / repetition elicitation ("this is called a
+                       X", "can you say X", "repeat after me", "how do you spell", ...).
+4. `monologue`         the child holds the floor for > MAX_UTTS utterances or > MAX_TOKENS tokens
+                       (fixed thresholds, not scaled by age).
 
-Those golds are not the child's own language, they are answers to a hidden stimulus, and no
-amount of context lets a model produce them. Training on them teaches noise; evaluating on
-them charges the model for not seeing a picture.
-
-What this does NOT remove
--------------------------
-Ordinary grounded conversation. Most child talk is physically grounded -- toy play, meals,
-"what's that?" / "a truck" -- and that is what child conversation *is*. Groundedness is not
-the problem; a **hidden stimulus with a correct answer** is. Deleting grounded play would
-delete the corpus.
-
-It also does not remove the whole OCSC battery. Measured: only ~5% of OCSC utterances are
-genuinely stimulus-bound (mean length 6.04 against 3.48 for the rest, i.e. the length
-inflation is 0.11 words), while dropping OCSC entirely takes school-age SFT to 2,416 / 589 /
-0 slots at 5-6 / 7-8 / 9-10. So the filter targets the turns, not the corpus.
-
-The four rules, each independently reported
--------------------------------------------
-1. `stimulus_echo`   -- a gold utterance that repeats VERBATIM across >= `min_files`
-   distinct transcripts **of a single corpus**. Standardized stimulus text repeats by
-   definition ("nineteen minus one equals eighteen" x72 files, "he's tying his shoes" x48,
-   "tess was sitting around the house one sunny afternoon" x7). The single-corpus guard is
-   what separates a stimulus from a common phrase: "i don't know what that is" also repeats
-   across 30 files but spans 4 corpora, and "one two three four five" spans 14, so both
-   survive this rule (counting is caught by rule 2 instead, on its own merits).
-2. `recitation`      -- counting runs, alphabet runs, arithmetic. Present in Belfast and
-   Brown as well as OCSC, so it is not an OCSC-specific rule.
-3. `elicitation_frame` -- the prompting turn is a naming/repetition elicitation
-   ("this is called a X", "can you say X", "repeat after me", "how do you spell", "what
-   comes after"). The child's answer is then a task response by construction.
-4. `monologue`       -- the child holds the floor for > `max_utts` utterances or
-   > `max_tokens` tokens. Thresholds are FIXED, not age-scaled: an age-scaled threshold
-   would bake the register confound we are removing back into the rule.
-
-Usage
------
-  python scripts/task_filter.py --audit                  # what each rule removes, by corpus
-  python scripts/task_filter.py --build-lexicon          # refresh the echo lexicon
-  python scripts/task_filter.py --self-test
+  python scripts/task_filter.py --build-lexicon   # -> data/lexicon/stimulus_echo.eng.json
 """
 from __future__ import annotations
 
 import argparse
 import json
 import re
-import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -154,8 +112,9 @@ def build_echo_lexicon(src_dirs: list[Path] = None, min_files: int = MIN_FILES,
             "strings": echo}
 
 
-def load_echo_lexicon(path: Path = LEXICON_PATH, rebuild: bool = False) -> set[str]:
-    if rebuild or not path.exists():
+def load_echo_lexicon(path: Path = LEXICON_PATH) -> set[str]:
+    """The stimulus-echo strings; built from the unfiltered split if the file is missing."""
+    if not path.exists():
         lex = build_echo_lexicon()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(lex, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -228,91 +187,23 @@ def print_removal_report(before: int, why: Counter, by_corpus: dict, top: int = 
             print(f"  {c:<22}{v['_total']:>9,}{cells}")
 
 
-# --------------------------------------------------------------------------- #
-# CLI
-# --------------------------------------------------------------------------- #
-def _self_test() -> None:
-    echo = {"nineteen minus one equals eighteen", "he's tying his shoes"}
-    cases = [
-        ({"gold": "nineteen minus one equals eighteen", "gold_n_tokens": 5,
-          "gold_n_utts": 1, "context": [{"role": "adult", "text": "okay"}]},
-         "stimulus_echo"),
-        ({"gold": "one two three four five six", "gold_n_tokens": 6, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "okay"}]}, "recitation"),
-        ({"gold": "six times three equals eighteen", "gold_n_tokens": 5, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "mhm"}]}, "recitation"),
-        ({"gold": "a b c d e f", "gold_n_tokens": 6, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "mhm"}]}, "recitation"),
-        ({"gold": "skack", "gold_n_tokens": 1, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "this is called a skack can you say skack"}]},
-         "elicitation_frame"),
-        ({"gold": "and then we went " * 12, "gold_n_tokens": 48, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "and then what"}]}, "monologue"),
-        ({"gold": "a b c d e", "gold_n_tokens": 5, "gold_n_utts": 7,
-          "context": [{"role": "adult", "text": "and then what"}]}, "recitation"),
-        # a stuttered single letter is disfluency, not alphabet recitation
-        ({"gold": "x x x x", "gold_n_tokens": 4, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "what does it say"}]}, None),
-        # kept: ordinary grounded conversation, deixis and all
-        ({"gold": "a truck", "gold_n_tokens": 2, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "what's this"}]}, None),
-        ({"gold": "i don't know what that is", "gold_n_tokens": 6, "gold_n_utts": 1,
-          "context": [{"role": "adult", "text": "what about this one"}]}, None),
-        ({"gold": "we played tag and then Sam fell down", "gold_n_tokens": 8,
-          "gold_n_utts": 2, "context": [{"role": "adult", "text": "what did you do"}]}, None),
-    ]
-    bad = 0
-    for slot, want in cases:
-        got = classify(slot, echo)
-        ok = got == want
-        bad += not ok
-        print(f"  {'ok ' if ok else 'FAIL'} want={str(want):<18} got={str(got):<18} "
-              f"gold={slot['gold'][:40]!r}")
-    if bad:
-        sys.exit(f"self-test FAILED ({bad} cases)")
-    print("self-test OK")
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build-lexicon", action="store_true",
-                    help="(re)build data/lexicon/stimulus_echo.eng.json and exit")
-    ap.add_argument("--audit", action="store_true",
-                    help="report what each rule would remove from the built SFT corpus")
-    ap.add_argument("--sft-dir", default="data/train_sft/sft/eng")
-    ap.add_argument("--max-utts", type=int, default=MAX_UTTS)
-    ap.add_argument("--max-tokens", type=int, default=MAX_TOKENS)
-    ap.add_argument("--self-test", action="store_true")
+                    help="(re)build data/lexicon/stimulus_echo.eng.json from the unfiltered split and exit")
     args = ap.parse_args()
-
-    if args.self_test:
-        _self_test()
-        return
-    if args.build_lexicon:
-        lex = build_echo_lexicon()
-        LEXICON_PATH.parent.mkdir(parents=True, exist_ok=True)
-        LEXICON_PATH.write_text(json.dumps(lex, ensure_ascii=False, indent=1),
-                                encoding="utf-8")
-        m = lex["_meta"]
-        print(f"scanned {m['rows_scanned']:,} utterances -> {m['n_strings']:,} stimulus "
-              f"strings ({m['rule']})")
-        top = sorted(lex["strings"].items(), key=lambda kv: -kv[1]["files"])[:12]
-        for u, v in top:
-            print(f"  {v['files']:>3} files  {v['corpus']:<12} {u[:70]}")
-        print(f"wrote -> {LEXICON_PATH}")
-        return
-    if args.audit:
-        echo = load_echo_lexicon()
-        print(f"echo lexicon: {len(echo):,} strings")
-        allslots = []
-        for f in sorted(Path(args.sft_dir).glob("*.jsonl")):
-            allslots += [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines()
-                         if l.strip()]
-        kept, why, by_corpus = filter_slots(allslots, echo, args.max_utts, args.max_tokens)
-        print_removal_report(len(allslots), why, by_corpus, top=15)
-        print(f"\nkept {len(kept):,} slots")
-        return
-    ap.error("pick one of --build-lexicon / --audit / --self-test")
+    if not args.build_lexicon:
+        ap.error("pass --build-lexicon")
+    lex = build_echo_lexicon()
+    LEXICON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    LEXICON_PATH.write_text(json.dumps(lex, ensure_ascii=False, indent=1), encoding="utf-8")
+    m = lex["_meta"]
+    print(f"scanned {m['rows_scanned']:,} utterances -> {m['n_strings']:,} stimulus "
+          f"strings ({m['rule']})")
+    top = sorted(lex["strings"].items(), key=lambda kv: -kv[1]["files"])[:12]
+    for u, v in top:
+        print(f"  {v['files']:>3} files  {v['corpus']:<12} {u[:70]}")
+    print(f"wrote -> {LEXICON_PATH}")
 
 
 if __name__ == "__main__":

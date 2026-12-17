@@ -1,24 +1,14 @@
 #!/usr/bin/env python3
-"""Merge a LoRA adapter into the base weights and save a standalone model.
+"""Merge a LoRA adapter into the base weights and save a standalone model for vLLM.
 
-WHY THIS EXISTS. vLLM 0.19.1 accepts a `LoRARequest` for Qwen3.5 (`Qwen3_5ForConditionalGeneration`
-declares SupportsLoRA) and then SILENTLY IGNORES IT -- no error, no warning. Measured 2026-09-11 on
-the SFT'd 0.8B with greedy decoding, same prompt, same adapter:
+vLLM 0.19.1 accepts a `LoRARequest` for Qwen3.5 and then silently ignores it: greedy outputs through vLLM + LoRA were
+byte-identical to the base model's while HF + PEFT differed. Merging turns the adapter into ordinary weights, so vLLM has
+nothing to skip. The merged text weights are written inside the base's multimodal Qwen3.5 checkpoint (the config vLLM
+loads), with the base's processor and chat template.
 
-    HF+PEFT    : 'okay'   'yeah'              'red'
-    vLLM +lora : 'yup'    'yup we have cats'  "what color's this?"
-    vLLM base  : 'yup'    'yup we have cats'  "what color's this?"     <- byte-identical to +lora
+--verify greedy-decodes a few replay slots through HF + PEFT and through the merged model and exits 1 unless the texts match.
 
-So an arm evaluated through vLLM's LoRA path is a re-run of the BASE model wearing the SFT label,
-which is the worst kind of measurement error: it looks like "SFT barely helped". Merging removes the
-serving path from the question -- the adapter becomes ordinary weights, and vLLM has nothing to skip.
-
-Verify, don't trust: --verify regenerates a few slots greedily through HF+PEFT and through the merged
-model and asserts the text matches, so a future vLLM/peft version change cannot reintroduce the bug
-unnoticed.
-
-  python scripts/train/merge_adapter.py --run data/train_runs/sft_qwen3.5-0.8b
-  python scripts/train/merge_adapter.py --run ... --adapter-subdir adapter_step1000 --verify
+  python scripts/train/merge_adapter.py --run data/train_runs/<run> --verify
 """
 from __future__ import annotations
 
@@ -39,15 +29,12 @@ def main() -> None:
     ap.add_argument("--adapter-subdir", default="adapter")
     ap.add_argument("--out", default=None, help="default: <run>/merged")
     ap.add_argument("--base", default=None, help="override base model id (default: from sft_summary.json)")
-    ap.add_argument("--mm-shell", action=argparse.BooleanOptionalAction, default=True,
-                    help="write the merged weights inside the base's MULTIMODAL config/shell "
-                         "(default on; required for vLLM to load a Qwen3.5 merge)")
     ap.add_argument("--verify", action="store_true", help="greedy-decode a few slots through both paths")
     ap.add_argument("--verify-slots", type=int, default=3)
     a = ap.parse_args()
 
     import torch
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM, AutoModelForImageTextToText, AutoTokenizer
     from peft import PeftModel
 
     run = Path(a.run)
@@ -68,50 +55,45 @@ def main() -> None:
     merged = peft_model.merge_and_unload()
     out.mkdir(parents=True, exist_ok=True)
 
-    if a.mm_shell:
-        # Qwen3.5 ships as a MULTIMODAL checkpoint (Qwen3_5ForConditionalGeneration: a vision tower
-        # plus `model.language_model.*`). We train the text model, so save_pretrained would write a
-        # text-only config (Qwen3_5TextConfig) -- and vLLM's Qwen3.5 loader rejects exactly that:
-        #   TypeError: Expected vllm...Qwen3_5Config, but found ...Qwen3_5TextConfig
-        # So pour the merged text weights back into the original multimodal shell: keys map
-        # model.X -> model.language_model.X (lm_head is shared), the vision tower is copied
-        # untouched, and the config stays the one vLLM knows how to load.
-        from transformers import AutoModelForImageTextToText
-        shell = AutoModelForImageTextToText.from_pretrained(base_id, dtype=torch.bfloat16)
-        shell_sd, text_sd = shell.state_dict(), merged.state_dict()
-        moved = 0
-        for k, v in text_sd.items():
-            tgt = k if k.startswith("lm_head") else "model.language_model." + k[len("model."):]
-            if tgt in shell_sd and shell_sd[tgt].shape == v.shape:
-                shell_sd[tgt].copy_(v)
-                moved += 1
-        missing = len(text_sd) - moved
-        if missing:
-            sys.exit(f"[merge] {missing} text tensors did not map into the multimodal shell -- aborting")
-        print(f"[merge] poured {moved} tensors into the multimodal shell "
-              f"(+{len(shell_sd) - moved} vision/other kept)")
-        shell.save_pretrained(str(out), safe_serialization=True)
-    else:
-        merged.save_pretrained(str(out), safe_serialization=True)
+    # Qwen3.5 ships as a MULTIMODAL checkpoint (Qwen3_5ForConditionalGeneration: a vision tower
+    # plus `model.language_model.*`). We train the text model, so save_pretrained would write a
+    # text-only config (Qwen3_5TextConfig) -- and vLLM's Qwen3.5 loader rejects exactly that:
+    #   TypeError: Expected vllm...Qwen3_5Config, but found ...Qwen3_5TextConfig
+    # So pour the merged text weights back into the original multimodal shell: keys map
+    # model.X -> model.language_model.X (lm_head is shared), the vision tower is copied
+    # untouched, and the config stays the one vLLM knows how to load.
+    shell = AutoModelForImageTextToText.from_pretrained(base_id, dtype=torch.bfloat16)
+    shell_sd, text_sd = shell.state_dict(), merged.state_dict()
+    moved = 0
+    for k, v in text_sd.items():
+        tgt = k if k.startswith("lm_head") else "model.language_model." + k[len("model."):]
+        if tgt in shell_sd and shell_sd[tgt].shape == v.shape:
+            shell_sd[tgt].copy_(v)
+            moved += 1
+    missing = len(text_sd) - moved
+    if missing:
+        sys.exit(f"[merge] {missing} text tensors did not map into the multimodal shell -- aborting")
+    print(f"[merge] poured {moved} tensors into the multimodal shell "
+          f"(+{len(shell_sd) - moved} vision/other kept)")
+    shell.save_pretrained(str(out), safe_serialization=True)
     tok.save_pretrained(str(out))
-    if a.mm_shell:
-        # A multimodal shell must ship its PROCESSOR too: vLLM builds the Qwen3.5 image processor
-        # while loading and dies with "Can't load image processor ... containing a
-        # preprocessor_config.json" otherwise. Saving the base's processor also carries
-        # chat_template.jinja across, which is what keeps the served prompt byte-identical to the
-        # one sft.py trained on.
-        try:
-            from transformers import AutoProcessor
-            AutoProcessor.from_pretrained(base_id).save_pretrained(str(out))
-        except Exception as e:  # noqa: BLE001 - fall back to copying the files we know are needed
-            print(f"[merge] AutoProcessor save failed ({type(e).__name__}); copying config files")
-            from huggingface_hub import hf_hub_download
-            for extra in ("preprocessor_config.json", "video_preprocessor_config.json",
-                          "chat_template.jinja"):
-                try:
-                    shutil.copy(hf_hub_download(base_id, extra), out / extra)
-                except Exception:  # noqa: BLE001,PERF203 - not every repo ships every file
-                    pass
+    # A multimodal shell must ship its PROCESSOR too: vLLM builds the Qwen3.5 image processor
+    # while loading and dies with "Can't load image processor ... containing a
+    # preprocessor_config.json" otherwise. Saving the base's processor also carries
+    # chat_template.jinja across, which is what keeps the served prompt byte-identical to the
+    # one sft.py trained on.
+    try:
+        from transformers import AutoProcessor
+        AutoProcessor.from_pretrained(base_id).save_pretrained(str(out))
+    except Exception as e:  # noqa: BLE001 - fall back to copying the files we know are needed
+        print(f"[merge] AutoProcessor save failed ({type(e).__name__}); copying config files")
+        from huggingface_hub import hf_hub_download
+        for extra in ("preprocessor_config.json", "video_preprocessor_config.json",
+                      "chat_template.jinja"):
+            try:
+                shutil.copy(hf_hub_download(base_id, extra), out / extra)
+            except Exception:  # noqa: BLE001,PERF203 - not every repo ships every file
+                pass
     print(f"[merge] merged {n_lora} LoRA modules -> {out}  "
           f"({sum(f.stat().st_size for f in out.glob('*.safetensors')) / 2**30:.1f} GiB)")
     (out / "merge_info.json").write_text(json.dumps(
@@ -139,11 +121,7 @@ def main() -> None:
         a_txt = greedy(peft_model)
         del model, peft_model
         torch.cuda.empty_cache()
-        if a.mm_shell:
-            from transformers import AutoModelForImageTextToText
-            reload = AutoModelForImageTextToText.from_pretrained(str(out), dtype=torch.bfloat16)
-        else:
-            reload = AutoModelForCausalLM.from_pretrained(str(out), dtype=torch.bfloat16)
+        reload = AutoModelForImageTextToText.from_pretrained(str(out), dtype=torch.bfloat16)
         b_txt = greedy(reload)
         ok = a_txt == b_txt
         for i, (x, y) in enumerate(zip(a_txt, b_txt)):

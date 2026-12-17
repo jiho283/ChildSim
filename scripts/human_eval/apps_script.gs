@@ -9,8 +9,8 @@
  *   3. python scripts/human_eval/build_page.py <out.html> --web-endpoint <that URL> [--completion-code <Prolific code>]
  *
  * The page POSTs one JSON object per event (a CORS "simple request": text/plain body, no preflight). Three tabs fill up:
- *   profiles  one row per rater who consented (role, English level, UI language, Prolific ids)
- *   answers   one row per answer; a revised answer is a NEW row, so score.py keeps the latest row per (rater, item)
+ *   profiles  one row per rater who consented (role, degree and field, English level, Prolific ids)
+ *   answers   one row per answer; a revised answer is a NEW row, so analyze.py keeps the latest row per (rater, item)
  *   slots     one row per rater who asked for an item list (build_plans.py slot); "finished" turns 1 when they reach the end.
  *             A new rater gets the slot with the least load (finished raters + raters who started in the last ACTIVE_MS and
  *             have not finished), then the fewest claims, then the lowest number: slots fill in order, two people working at
@@ -18,17 +18,13 @@
  * Updating this code: Deploy > Manage deployments > (pencil) > Version: New version > Deploy keeps the same URL;
  * "New deployment" would make a new URL and the page would need rebuilding.
  * Nothing here can read rows back: the sheet is visible only to its owner. The answer key never leaves the lab server.
- * Export: File > Download > CSV for each tab, then
- *   python scripts/human_eval/score.py --sheets answers.csv profiles.csv
+ * Export: File > Download > CSV for each tab, then python scripts/human_eval/analyze.py --answers answers.csv ...
  */
-const PROFILE_COLS = ["received", "rater", "source", "study", "session", "consent", "role", "english", "ui", "started", "slot", "slot_from",
-                      "degree", "field"];   // role: every ticked box, "; "-joined (2026-11-23; before that one choice)
-const ANSWER_COLS = ["received", "rater", "source", "study", "session", "item", "choice", "first_choice", "changes", "rt_ms", "ui", "at"];
+const PROFILE_COLS = ["received", "rater", "source", "study", "session", "consent", "role", "english", "started", "slot", "slot_from",
+                      "degree", "field"];   // role: every ticked box, "; "-joined
+const ANSWER_COLS = ["received", "rater", "source", "study", "session", "item", "choice", "first_choice", "changes", "rt_ms", "at"];
 const SLOT_COLS = ["received", "rater", "slot", "finished"];
 const ACTIVE_MS = 2 * 3600 * 1000;      // an unfinished claim holds its slot this long (the study takes ~40 minutes)
-// Slots finished before this backend assigned slots (2026-11-21: the deployed script had no slot route, so the page fell back
-// to a hash of the rater id). Counted as one finished rater each, so new raters fill the other plans first.
-const PRIOR_SLOTS = [];   // plan slots already used by an earlier collection, if any
 
 function tab_(name, cols) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -48,7 +44,6 @@ function slot_(rater, n) {
   const s = tab_("slots", SLOT_COLS), rows = s.getLastRow() > 1 ? s.getRange(2, 1, s.getLastRow() - 1, 4).getValues() : [];
   for (const r of rows) if (String(r[1]) === rater) return Number(r[2]);
   const load = new Array(n).fill(0), claims = new Array(n).fill(0), now = Date.now();
-  for (const k of PRIOR_SLOTS) if (k >= 0 && k < n) { load[k]++; claims[k]++; }
   for (const r of rows) {
     const k = Number(r[2]);
     if (!(k >= 0 && k < n)) continue;

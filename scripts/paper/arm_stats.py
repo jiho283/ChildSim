@@ -48,7 +48,7 @@ def main():
                     print(f"talk {b:5s} {lab:40s} tok {v['tok']:.2f} (child {v['child_tok']:.2f})  |d| {v['absd']:.2f}  "
                           f"<=2 {v['le2']:.2f} (gap {v['le2_gap']:+.2f})  W1 {v['w1']:.2f}  core rho {v['core_rho']:.2f}")
     if a.book:
-        meta, _ = RB.battery_meta(); kids = RB.load_kids(meta); ref = RB.load_model(a.ref, meta)
+        meta = RB.battery_meta(); kids = RB.load_kids(meta); ref = RB.load_model(a.ref, meta)
         for b in a.bins:
             given = {q for ep in ref[b].values() for e in ep.values() for q in e}
             qs = RB.item_set(meta, kids[b], given)
@@ -63,6 +63,7 @@ def main():
                 J["tom"][b][lab] = {"level": float(np.nanmean(rate)), "fb": float(np.nanmean(rate[fb]))}
                 print(f"tom  {b:5s} {lab:40s} level {np.nanmean(rate):.3f}  false belief {np.nanmean(rate[fb]):.3f}")
     if a.json_out:
+        Path(a.json_out).parent.mkdir(parents=True, exist_ok=True)
         Path(a.json_out).write_text(json.dumps(J, indent=1))
 
 
