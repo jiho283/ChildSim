@@ -1,20 +1,52 @@
-# ChildSim
+<h1 align="center">ChildSim: Steer the Thought, Keep the Talk<br>for a Simulated Child</h1>
 
-![Overview of ChildSim: the child-style model, the reality-bias direction and trace-only steering](assets/overview.png)
+<p align="center">
+  <img src="https://img.shields.io/badge/paper-under%20review-b31b1b.svg" alt="paper: under review">&nbsp;
+  <img src="https://img.shields.io/badge/model-Qwen3.5--27B-6f42c1.svg" alt="model: Qwen3.5-27B">&nbsp;
+  <a href="LICENSE"><img src="https://img.shields.io/badge/code-MIT-2ea44f.svg" alt="code: MIT"></a>&nbsp;
+  <a href="data/LICENSE"><img src="https://img.shields.io/badge/data-CC%20BY--NC--SA%204.0-lightgrey.svg" alt="data: CC BY-NC-SA 4.0"></a>
+</p>
 
-*Overview of ChildSim (paper Figure 2). Examples are real age-4 outputs; the quoted turns come from CHILDES and the
-story from the Saxe booklet, as in the paper.*
+<div align="center">
+  <b>Jiho&nbsp;Kim</b> &ensp;<b>&middot;</b>&ensp; <b>Edward&nbsp;Choi</b><br>
+  KAIST<br>
+  <code>{jiho.kim, edwardchoi}@kaist.ac.kr</code>
+</div>
+<br>
 
-Code and released data for the paper **"ChildSim: Steer the Thought, Keep the Talk for a Simulated Child"** (under review).
+<p align="center">
+  <img src="assets/overview.png" width="100%" alt="Overview of ChildSim: the child-style model, the reality-bias direction and trace-only steering">
+</p>
+<p align="center"><sub>Examples are real age-4 outputs; the quoted turns come from CHILDES and the story from the ToM booklet of Richardson et al. (2018), as in the paper.</sub></p>
 
-**Jiho Kim, Edward Choi** · KAIST · {jiho.kim, edwardchoi}@kaist.ac.kr
+<b>Summary</b>: A simulated child should talk like a child of a given age and fail theory-of-mind (ToM) tasks about as
+often as one. Prompting an LLM with the age keeps its ToM at the ceiling and its turns adult-long; fine-tuning on
+children's turns alone drops ToM below children's and makes the turns too short. **ChildSim** handles the two separately: a reasoning model fine-tuned on
+real children's conversational turns (CHILDES) and on correctly answered ToM stories talks like a child with adult ToM,
+and at generation its ToM is lowered to each age by steering **only its reasoning trace** along a reality-bias
+direction, calibrated to children's false-belief rates.
 
-A simulated child has to fail at the right rate for its age (theory of mind, ToM) while talking like a child of that
-age. The child-style model is Qwen3.5-27B fine-tuned on CHILDES conversations plus ToM story episodes (it talks like a
-child and keeps adult ToM); its ToM is then lowered per age by steering only the reasoning trace along a "reality"
-direction, calibrated on a separate set of stories to the false-belief rate of children of that age.
+### Results at a glance
 
-This repository holds everything needed to rebuild the paper's results **except text that we may not redistribute**:
+ToM: mean pass rate on a ToM test with item-level answers from real children. Talk: W1, the distance between the
+system's and the children's turn-length distributions on the same conversation openings (tokens; 0 = children).
+Qwen rows: mean of three training runs. ChildSim steers at 4 and 5–6; at 7–8 and 9–10 the unsteered model already
+matches the children (α = 0).
+
+| | ToM 4 | ToM 5–6 | ToM 7–8 | ToM 9–10 | Talk W1 (mean over ages) |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Real children | .56 | .83 | .93 | .95 | 0 |
+| Gemini / GPT, told the age | .99 / 1.00 | 1.00 / .96 | 1.00 / .96 | 1.00 / .99 | 6.78 / 2.96 |
+| Fine-tuned on children's turns only | .49 | .55 | .61 | .65 | 2.28 |
+| **ChildSim** (trace-only steering) | **.61** | **.67** | **.95** | **.96** | **.51** |
+
+In a human evaluation with 41 raters, people pick the real child's turn over ChildSim's in .56 of pairs (.50 = cannot
+be told apart), sort its turns by age about as well as real children's, and recognize the requested age in its answers
+to ToM stories.
+
+### What is in this repository
+
+Everything needed to rebuild the paper's results **except text that we may not redistribute**:
 
 * **CHILDES transcripts** (and anything that quotes them: the SFT corpus, the replay openings, model outputs on them,
   the human-evaluation items) are rebuilt from TalkBank with the scripts below. The replay openings ship as pointers
@@ -24,7 +56,7 @@ This repository holds everything needed to rebuild the paper's results **except 
 * **Human-evaluation responses** are not released (rater privacy). The analysis script, the rating page and the
   assignment plan are.
 
-## Setup
+## 1. Setup
 
 ```bash
 conda create -n childsim python=3.11 && conda activate childsim
@@ -42,9 +74,9 @@ endpoint instead of the Google API (we used one for part of the runs; the two ro
 Hardware used: 48 GB GPUs. Steering and generation with the 27B model use two (the model is split with
 `STEER_MAX_GPU_MEM=44GiB`); QLoRA training of the 27B model uses four (1,700 steps per run).
 
-## Data
+## 2. Data
 
-### 1. CHILDES (TalkBank)
+### 2.1 CHILDES (TalkBank)
 
 CHILDES data are free for research under the TalkBank ground rules (CC BY-NC-SA; cite each corpus you use). We use
 the 38 English corpora below, split by corpus so that no child appears on both sides. Downloading needs a free
@@ -77,7 +109,8 @@ whether a download reproduces our data: `scripts/rebuild_slots.py` compares ever
 `scripts/check_raw.py --built` checks that the 30,000 CHILDES turns all training runs use are in the rebuilt SFT
 corpus.
 
-**Test split (8 corpora): replay openings for every talk measure, real children's turns as the reference.**
+<details>
+<summary><b>Test split (8 corpora): replay openings for every talk measure, real children's turns as the reference.</b></summary>
 
 | Corpus | DOI | Zip on TalkBank |
 |---|---|---|
@@ -90,7 +123,10 @@ corpus.
 | Warren | [10.21415/T51G6G](https://doi.org/10.21415/T51G6G) | `Eng-NA/Warren.zip` |
 | Wells | [10.21415/T5T60K](https://doi.org/10.21415/T5T60K) | `Eng-UK/Wells.zip` |
 
-**Training split (30 corpora): the child-style model's training turns.**
+</details>
+
+<details>
+<summary><b>Training split (30 corpora): the child-style model's training turns.</b></summary>
 
 | Corpus | DOI | Zip on TalkBank |
 |---|---|---|
@@ -125,7 +161,9 @@ corpus.
 | VanKleeck | [10.21415/T54883](https://doi.org/10.21415/T54883) | `Eng-NA/VanKleeck.zip` |
 | Weist | [10.21415/T5KW3F](https://doi.org/10.21415/T5KW3F) | `Eng-NA/Weist.zip` |
 
-### 2. TalkMoves
+</details>
+
+### 2.2 TalkMoves
 
 Fourth-grade mathematics classroom transcripts add school-age turns to the training side (ages 9–10). Licence
 CC BY-NC-SA (see the repository); cite Suresh et al. (2022), *The TalkMoves dataset: K-12 mathematics lesson transcripts annotated for
@@ -136,7 +174,7 @@ git clone https://github.com/SumnerLab/TalkMoves data/raw/external/TalkMoves
 python scripts/ingest_talkmoves.py        # -> data/raw/train/eng/TalkMoves (grade 4 -> age bin 9-10)
 ```
 
-### 3. The ToM test (booklet of Richardson et al., 2018)
+### 2.3 The ToM test (booklet of Richardson et al., 2018)
 
 Items, scripts and item-level answers of 3–12-year-olds: Sotomayor-Enriquez, Gweon, Saxe & Richardson (2024),
 *Open dataset of theory of mind reasoning in early to middle childhood*, Data in Brief 52, 109905
@@ -150,12 +188,12 @@ python scripts/build_saxe_booklet.py --validate
 #    data/external/saxe_tom_booklet/child_norms.json (per-item pass rate of typically developing children by age)
 ```
 
-### 4. Models
+### 2.4 Models
 
 `Qwen/Qwen3.5-27B` (child-style model), `Qwen/Qwen3.5-9B` (traces that filter the training turns), and
 `Qwen/Qwen3.5-2B` / `Qwen/Qwen3.5-4B` (model-size appendix), all from Hugging Face.
 
-### 5. Released here (our own data; no CHILDES text)
+### 2.5 Released here (our own data; no CHILDES text)
 
 | Path | What |
 |---|---|
@@ -176,7 +214,7 @@ python scripts/build_saxe_booklet.py --validate
 Model generations are sampled (temperature 1.0 for talk, judges at temperature 0 but still not bit-reproducible
 through the APIs), so regenerating LLM-written data gives different text; use the released files.
 
-## Running
+## 3. Running the pipeline
 
 The scripts in `run/` are the paper's pipeline in order. Each is a plain list of commands (read it before running;
 the steps are independent enough to run one at a time):
@@ -194,10 +232,13 @@ the steps are independent enough to run one at a time):
 
 `run/common.sh` holds the shared settings (GPU ids, model paths, run names).
 
-### Tables and figures
+## 4. Reproducing the tables
 
 Table numbers are those of the paper PDF. `run/07_tables.sh` runs the table scripts in order (`run/08_human_eval.sh`
 for Tables 22–27).
+
+<details>
+<summary>Table-to-script map (all 40 tables)</summary>
 
 | Paper | Script (output under `data/generated/eng/paper/review_cpu/` or `data/train_runs/review_cpu/`) |
 |---|---|
@@ -223,7 +264,9 @@ for Tables 22–27).
 | Table 40 | `scripts/paper/review1118_pooled.py` |
 | Figures | `scripts/paper/make_figs.py` (values typed in from the tables) |
 
-## Layout
+</details>
+
+## 5. Repository layout
 
 ```
 scripts/            data preparation, scoring, generation (generate.py: API backends; generate_vllm.py: local)
@@ -236,6 +279,29 @@ data/               released data (above)
 ```
 
 Script docstrings refer to internal design notes (`docs/...`) that are not part of this release.
+
+## Note
+
+Model generations are sampled (temperature 1.0), and the API models change over time, so a rerun reproduces the
+paper's numbers up to sampling noise rather than digit for digit; the released calibration files, schedules and
+LLM-written data let you skip the regeneration steps. If something does not reproduce, please open an issue or email us.
+
+## Acknowledgement
+
+The children's talk comes from [CHILDES / TalkBank](https://talkbank.org) (each corpus is cited above and in the paper)
+and the TalkMoves dataset; the ToM test and its item-level child data are those of Richardson et al. (2018) and
+Sotomayor-Enriquez et al. (2024). We thank their authors for sharing them.
+
+## Citation
+
+```bibtex
+@misc{kim2026childsim,
+  title  = {ChildSim: Steer the Thought, Keep the Talk for a Simulated Child},
+  author = {Jiho Kim and Edward Choi},
+  year   = {2026},
+  note   = {Under review}
+}
+```
 
 ## License
 
