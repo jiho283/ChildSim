@@ -8,7 +8,7 @@
 </p>
 
 <div align="center">
-  <b>Jiho&nbsp;Kim</b> &ensp;<b>&middot;</b>&ensp; <b>Edward&nbsp;Choi</b><br>
+  <a href="https://jiho283.github.io" target="_blank"><b>Jiho&nbsp;Kim</b></a> &ensp;<b>&middot;</b>&ensp; <a href="https://mp2893.com" target="_blank"><b>Edward&nbsp;Choi</b></a><br>
   KAIST<br>
   <code>{jiho.kim, edwardchoi}@kaist.ac.kr</code>
 </div>
