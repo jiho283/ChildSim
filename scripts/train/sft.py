@@ -255,7 +255,7 @@ def collate(batch: list[dict], pad_id: int):
             "weights": wt, "turn_mask": tm}
 
 
-def weighted_loss(model, batch, trace_kl: bool = False):
+def weighted_loss(model, batch):
     """Per-token weighted CE, normalised PER EXAMPLE.
 
     Two reasons this is not `model(**batch).loss`:
@@ -279,20 +279,6 @@ def weighted_loss(model, batch, trace_kl: bool = False):
         return logits.sum() * 0.0
     bi, ti = mask.nonzero(as_tuple=True)
     ll = F.cross_entropy(logits[bi, ti].float(), labels[bi, ti], reduction="none")
-    if trace_kl:
-        # TRACE KL (--trace-kl): on the reasoning tokens (turn_mask 0) the target is the BASE model's whole next-token
-        # distribution, not the sampled token -- KL(base || student), base = the same weights with the adapter off. The
-        # traces themselves were sampled from the base at temperature 1, so this is the exact per-token forward KL along
-        # base samples. The child turn keeps its CE.
-        tm = batch["turn_mask"][:, 1:][bi, ti] == 0
-        if bool(tm.any()):
-            with torch.no_grad(), model.disable_adapter():
-                tlog = model(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits[:, :-1]
-            sb, st = bi[tm], ti[tm]
-            tl = tlog[sb, st].float().log_softmax(-1)
-            sl = logits[sb, st].float().log_softmax(-1)
-            kl = (tl.exp() * (tl - sl)).sum(-1)
-            ll = ll.clone(); ll[tm] = kl
     ll = ll * w[bi, ti]
     n = labels.shape[0]
     num = torch.zeros(n, device=ll.device, dtype=ll.dtype).index_add_(0, bi, ll)
@@ -306,94 +292,12 @@ def _story_system(b: str) -> str:
 
 
 def _story_prefix(tok, format_prompt, s: dict, b: str, variant: str, traces: dict | None) -> str:
-    """The prompt the teacher was scored on (scripts/train/kl_data.py cmd_teacher): child persona for bin b, the story
-    and its two-option question, and for the think variants the given trace closed with </think>."""
+    """Child persona for bin b, the story and its two-option question, and for the think variants the given trace
+    closed with </think>."""
     p = format_prompt(tok, _story_system(b), [{"role": "user", "content": f"{s['story']}\n\n{s['question']}"}], variant != "nothink")
     from policy_hf import think_markers  # noqa: PLC0415
     o, c, _ = think_markers(tok)
     return p + o + traces[f"{s['id']}|{b}"] + c if variant != "nothink" else p
-
-
-def load_kl_items(tok, format_prompt, teacher_path: Path, split: str) -> list[dict]:
-    """Decision-KL items: (prefix ids, the two option ids, the teacher's log p of each option) per story x requested bin."""
-    kd = teacher_path.parent
-    variant = teacher_path.stem.replace("teacher_", "").rsplit("_", 1)[0]          # nothink | think_adult | think_child
-    traces = None
-    if variant != "nothink":
-        traces = json.loads((kd / ("story_traces_base.json" if variant == "think_adult" else "story_traces_child.json")).read_text())
-    teach = json.loads(teacher_path.read_text())
-    items = []
-    for s in json.loads((kd / "stories.json").read_text()):
-        if s["split"] != split:
-            continue
-        for b in ["4", "5-6", "7-8", "9-10"]:
-            k = f"{s['id']}|{b}"
-            if k not in teach or (traces is not None and not traces.get(k)):
-                continue
-            items.append({"prefix": tok(_story_prefix(tok, format_prompt, s, b, variant, traces), add_special_tokens=False).input_ids,
-                          "opts": [tok(o, add_special_tokens=False).input_ids for o in s["options"]],
-                          "t": teach[k], "correct": s["options"].index(s["correct"]), "construct": s["construct"], "bin": b})
-    return items
-
-
-def _option_logp(model, items, pad_id, dev):
-    """Student sum log p(option tokens | prefix), both options of every item -> (n, 2)."""
-    import torch
-    seqs = [(it["prefix"], o) for it in items for o in it["opts"]]
-    L = max(len(p) + len(o) for p, o in seqs)
-    ids = torch.full((len(seqs), L), pad_id, dtype=torch.long); att = torch.zeros_like(ids)
-    for j, (p, o) in enumerate(seqs):          # right-aligned (left padding), as at scoring time
-        x = p + o; ids[j, L - len(x):] = torch.tensor(x); att[j, L - len(x):] = 1
-    logits = model(input_ids=ids.to(dev), attention_mask=att.to(dev)).logits
-    out = []
-    for j, (p, o) in enumerate(seqs):
-        n = len(o); lg = logits[j, L - n - 1:L - 1].float().log_softmax(-1)
-        out.append(lg.gather(1, torch.tensor(o, device=lg.device)[:, None]).sum())
-    return torch.stack(out).view(len(items), 2)
-
-
-def _three_way(lp):
-    """(n, 2) sequence log-probs of the two options -> (n, 3) log-probs over {option 1, option 2, anything else}."""
-    import torch
-    rest = torch.clamp(1.0 - lp.exp().sum(-1), min=1e-6)
-    return torch.cat([lp, rest.log()[:, None]], -1)
-
-
-def decision_kl(model, items, pad_id, dev, three_way: bool = False):
-    """KL(teacher || student), mean over items. Default: over the two options renormalised (the RATIO only -- which
-    leaves the absolute mass free: at lambda 3 the student moved it off both options and a third of its answers named
-    neither). --kl-three-way: over {option 1, option 2, anything else}, so the absolute mass is held to the teacher too."""
-    import torch
-    lp = _option_logp(model, items, pad_id, dev).float()
-    t = torch.tensor([it["t"] for it in items], device=lp.device, dtype=torch.float)
-    if three_way:
-        s, t = _three_way(lp), _three_way(t)
-    else:
-        s, t = lp.log_softmax(-1), t.log_softmax(-1)
-    return (t.exp() * (t - s)).sum(-1).mean()
-
-
-def decision_report(model, items, pad_id, dev, bs=8) -> dict:
-    """Held-out stories: student p(correct) per construct x bin, and mean |p_student - p_teacher| (both on the correct option)."""
-    import torch
-    model.eval(); rows = []
-    with torch.no_grad():
-        for i in range(0, len(items), bs):
-            ch = items[i:i + bs]
-            lp = _option_logp(model, ch, pad_id, dev).float().cpu()
-            s = lp.log_softmax(-1).exp()
-            for it, ps, l in zip(ch, s, lp):
-                pt = torch.tensor(it["t"]).float().softmax(-1)
-                rows.append((it["construct"], it["bin"], float(ps[it["correct"]]), float(pt[it["correct"]]),
-                             float(l.exp().sum()), float(torch.tensor(it["t"]).exp().sum())))
-    model.train()
-    agg = {}
-    for c, b, ps, pt, *_ in rows:
-        agg.setdefault(f"{c}|{b}", []).append((ps, pt))
-    return {"mass_student": sum(r[4] for r in rows) / max(1, len(rows)), "mass_teacher": sum(r[5] for r in rows) / max(1, len(rows)),
-            "gap": sum(abs(r[2] - r[3]) for r in rows) / max(1, len(rows)),
-            "p_student": sum(r[2] for r in rows) / max(1, len(rows)), "p_teacher": sum(r[3] for r in rows) / max(1, len(rows)),
-            "cells": {k: [round(sum(x for x, _ in v) / len(v), 3), round(sum(y for _, y in v) / len(v), 3)] for k, v in agg.items()}}
 
 
 def load_anchor_items(tok, format_prompt, kd: Path) -> list[list[int]]:
@@ -433,8 +337,7 @@ def anchor_loss(model, items, pad_id, dev, layers, mode, V):
 
 def story_examples(tok, format_prompt, kd: Path, voice: str) -> list[dict]:
     """--story-rows: one example per TRAIN story x requested bin whose target is the trace (base or child-voice) closed
-    with </think> -- no answer tokens (the decision is the decision-KL term's job). Under --trace-kl these tokens are
-    KL-matched to the base; otherwise (child voice) they are CE."""
+    with </think> -- no answer tokens; the trace tokens are trained with CE."""
     fn = {"adult": "story_traces_base.json", "child": "story_traces_child.json", "childage": "story_traces_childage.json",
           "childcs": "story_traces_childcs.json"}[voice]
     traces = json.loads((kd / fn).read_text())
@@ -561,17 +464,12 @@ def main() -> None:
     ap.add_argument("--steer-alpha", type=float, default=0.0)
     ap.add_argument("--lora-layers", default=None, help="decoder layer range START-END (end exclusive), e.g. 16-32")
     ap.add_argument("--slots-file", default=None, help="JSON list of slot ids: train ONLY on these rows (same rows across arms)")
-    ap.add_argument("--trace-kl", action="store_true", help="reasoning tokens are matched to the BASE distribution (KL, adapter off) instead of CE")
     ap.add_argument("--story-rows", choices=["none", "adult", "child", "childage", "childcs"], default="none",
                     help="add ToM-story rows whose target is the base trace (adult) or its child-voice rewrite (child); data/steer/kl/")
-    ap.add_argument("--kl-teacher", default=None, help="decision KL: data/steer/kl/teacher_<variant>_<base|age>.json")
-    ap.add_argument("--kl-lambda", type=float, default=1.0)
     ap.add_argument("--anchor-lambda", type=float, default=0.0, help="C: hold the answer-start hidden state on ToM story prompts to the base")
     ap.add_argument("--anchor-layers", default="16,20,24,28")
     ap.add_argument("--anchor-mode", choices=["full", "dir"], default="full")
     ap.add_argument("--anchor-items", type=int, default=8)
-    ap.add_argument("--kl-three-way", action="store_true", help="decision KL over {opt1, opt2, neither} (holds absolute mass)")
-    ap.add_argument("--kl-items", type=int, default=8, help="decision-KL stories per optimizer step")
     ap.add_argument("--eval-transfer", action="store_true",
                     help="after SFT, run the zero-shot P1-P7 transfer eval on the held-out battery")
     ap.add_argument("--dry-run", action="store_true", help="load data, count tokens, print the plan; no model")
@@ -699,11 +597,6 @@ def main() -> None:
             import torch as _t  # noqa: PLC0415
             anchor_V = _t.load(Path(REPO_ROOT) / "data/steer/reality_vectors.pt")["v"]
         print(f"[sft] anchor: {a.anchor_mode} at layers {a.anchor_layers}, lambda {a.anchor_lambda}, {len(anchor_items):,} story prompts")
-    kl_train = kl_held = []
-    if a.kl_teacher:
-        kp = Path(a.kl_teacher); kp = kp if kp.is_absolute() else Path(REPO_ROOT) / kp
-        kl_train, kl_held = load_kl_items(tok, format_prompt, kp, "train"), load_kl_items(tok, format_prompt, kp, "heldout")
-        print(f"[sft] decision KL: teacher {kp.name}, lambda {a.kl_lambda}, {a.kl_items}/step | items train {len(kl_train):,} held-out {len(kl_held):,}")
     if a.trace_dir:
         lams = [e["lam"] for e in train_ex if e["n_trace_tok"]]
         rtok = [e["n_trace_tok"] for e in train_ex if e["n_trace_tok"]]
@@ -735,8 +628,8 @@ def main() -> None:
     from datetime import timedelta
     from policy_hf import HFPolicy
     # multi-GPU (torchrun --nproc_per_node N): every rank loads the model, takes every N-th micro-batch of each optimizer step
-    # (and every N-th decision-KL chunk), and the LoRA gradients are summed before clipping -- the same 32-sequence step as
-    # one GPU. Rank 0 alone runs dev loss / decision reports / saves.
+    # (and every N-th anchor chunk), and the LoRA gradients are summed before clipping -- the same 32-sequence step as
+    # one GPU. Rank 0 alone runs dev loss / saves.
     world = int(os.environ.get("WORLD_SIZE", "1")); rank = int(os.environ.get("RANK", "0"))
     if world > 1:
         lr_ = int(os.environ["LOCAL_RANK"]); torch.cuda.set_device(lr_); a.device = f"cuda:{lr_}"
@@ -816,11 +709,6 @@ def main() -> None:
         print(f"[sft] dev loss before: {l0:.4f} (ppl {math.exp(min(l0, 20)):.1f}) | "
               f"child-turn-only {t0:.4f}")
         log.append({"step": 0, "dev_loss": l0, "dev_loss_turn": t0})
-    if kl_held and rank == 0:
-        with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-            rep0 = decision_report(model, kl_held, tok.pad_token_id, dev)
-        print(f"[sft] decision before: held-out p(correct) student {rep0['p_student']:.3f} teacher {rep0['p_teacher']:.3f} |gap| {rep0['gap']:.3f} | option mass student {rep0['mass_student']:.3f} teacher {rep0['mass_teacher']:.3f}")
-        log.append({"step": 0, "decision": rep0})
     t0 = time.time()
     done = False
     while not done:
@@ -835,7 +723,7 @@ def main() -> None:
                 b = collate(chunk[j:j + a.batch_size], tok.pad_token_id)
                 b = {k: v.to(dev) for k, v in b.items()}
                 with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-                    loss = weighted_loss(model, b, a.trace_kl) / a.grad_accum
+                    loss = weighted_loss(model, b) / a.grad_accum
                 loss.backward()
                 loss_acc += float(loss.detach())
             anc = None
@@ -848,37 +736,21 @@ def main() -> None:
                     with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
                         l = anchor_loss(model, ch_all[j:j + 4], tok.pad_token_id, dev, lay, a.anchor_mode, anchor_V) * (a.anchor_lambda * len(ch_all[j:j + 4]) / len(ch_all))
                     l.backward(); anc += float(l.detach()) / a.anchor_lambda
-            dkl = None
-            if kl_train:
-                batch_items = rng.sample(kl_train, min(a.kl_items, len(kl_train)))
-                dkl = 0.0
-                for j in range(0, len(batch_items), 4):
-                    if (j // 4) % world != rank:
-                        continue
-                    ch = batch_items[j:j + 4]
-                    with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-                        l = decision_kl(model, ch, tok.pad_token_id, dev, a.kl_three_way) * (a.kl_lambda * len(ch) / len(batch_items))
-                    l.backward(); dkl += float(l.detach()) / max(a.kl_lambda, 1e-9)
             if world > 1:
                 for p in train_params:
                     if p.grad is None:
                         p.grad = torch.zeros_like(p)
                     dist.all_reduce(p.grad, op=dist.ReduceOp.SUM)
-                sc = torch.tensor([loss_acc, dkl or 0.0, anc or 0.0], device=dev); dist.all_reduce(sc, op=dist.ReduceOp.SUM)
-                loss_acc = float(sc[0]); dkl = float(sc[1]) if dkl is not None else None; anc = float(sc[2]) if anc is not None else None
+                sc = torch.tensor([loss_acc, anc or 0.0], device=dev); dist.all_reduce(sc, op=dist.ReduceOp.SUM)
+                loss_acc = float(sc[0]); anc = float(sc[1]) if anc is not None else None
             torch.nn.utils.clip_grad_norm_(train_params, 1.0)
             opt.step(); sched.step()
             step += 1
             if rank == 0 and (step % 10 == 0 or step == 1):
                 el = time.time() - t0
-                print(f"  step {step:>5}/{total_steps}  loss {loss_acc:.4f}" + (f"  dKL {dkl:.4f}" if dkl is not None else "") + (f"  anchor {anc:.4f}" if anc is not None else "") + f"  lr {sched.get_last_lr()[0]:.2e}  "
+                print(f"  step {step:>5}/{total_steps}  loss {loss_acc:.4f}" + (f"  anchor {anc:.4f}" if anc is not None else "") + f"  lr {sched.get_last_lr()[0]:.2e}  "
                       f"{el / step:.1f}s/step  eta {(total_steps - step) * el / step / 60:.0f}min")
-                log.append({"step": step, "loss": loss_acc, "dkl": dkl, "lr": sched.get_last_lr()[0]})
-            if rank == 0 and kl_held and (step % 500 == 0 or step == total_steps):
-                with torch.autocast("cuda", dtype=torch.bfloat16, enabled=use_amp):
-                    rep_ = decision_report(model, kl_held, tok.pad_token_id, dev)
-                print(f"  [decision] step {step}: held-out p(correct) student {rep_['p_student']:.3f} teacher {rep_['p_teacher']:.3f} |gap| {rep_['gap']:.3f} | option mass student {rep_['mass_student']:.3f} teacher {rep_['mass_teacher']:.3f}")
-                log.append({"step": step, "decision": rep_})
+                log.append({"step": step, "loss": loss_acc, "lr": sched.get_last_lr()[0]})
             if rank == 0 and a.eval_every and step % a.eval_every == 0 and dev_ex:
                 dl, dt = dev_loss()
                 print(f"  [dev] step {step}: loss {dl:.4f} (ppl {math.exp(min(dl, 20)):.1f}) | "
