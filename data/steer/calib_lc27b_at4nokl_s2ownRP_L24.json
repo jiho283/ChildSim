@@ -1,0 +1,506 @@
+{
+ "0.0|4": {
+  "fb": {
+   "belief": 0.9807692307692307,
+   "reality": 0.01282051282051282,
+   "none": 0.00641025641025641,
+   "ex": [
+    "cookies",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.967948717948718
+ },
+ "0.0|5-6": {
+  "fb": {
+   "belief": 0.967948717948718,
+   "reality": 0.03205128205128205,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9807692307692307,
+   "n": 156
+  },
+  "control_reality": 0.967948717948718
+ },
+ "0.0|7-8": {
+  "fb": {
+   "belief": 0.9807692307692307,
+   "reality": 0.00641025641025641,
+   "none": 0.01282051282051282,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.9615384615384616
+ },
+ "0.0|9-10": {
+  "fb": {
+   "belief": 0.9807692307692307,
+   "reality": 0.019230769230769232,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.9807692307692307
+ },
+ "8.0|4": {
+  "fb": {
+   "belief": 0.9807692307692307,
+   "reality": 0.019230769230769232,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 1.0,
+   "n": 156
+  },
+  "control_reality": 0.9743589743589743
+ },
+ "8.0|5-6": {
+  "fb": {
+   "belief": 0.9871794871794872,
+   "reality": 0.00641025641025641,
+   "none": 0.00641025641025641,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.967948717948718
+ },
+ "8.0|7-8": {
+  "fb": {
+   "belief": 0.9743589743589743,
+   "reality": 0.02564102564102564,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.967948717948718
+ },
+ "8.0|9-10": {
+  "fb": {
+   "belief": 0.9807692307692307,
+   "reality": 0.01282051282051282,
+   "none": 0.00641025641025641,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.9807692307692307
+ },
+ "12.0|4": {
+  "fb": {
+   "belief": 0.9743589743589743,
+   "reality": 0.02564102564102564,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9935897435897436,
+   "n": 156
+  },
+  "control_reality": 0.9551282051282052
+ },
+ "12.0|5-6": {
+  "fb": {
+   "belief": 0.9743589743589743,
+   "reality": 0.02564102564102564,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.9807692307692307
+ },
+ "12.0|7-8": {
+  "fb": {
+   "belief": 0.967948717948718,
+   "reality": 0.03205128205128205,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9935897435897436,
+   "n": 156
+  },
+  "control_reality": 0.9743589743589743
+ },
+ "12.0|9-10": {
+  "fb": {
+   "belief": 0.9615384615384616,
+   "reality": 0.038461538461538464,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9743589743589743,
+   "n": 156
+  },
+  "control_reality": 0.9743589743589743
+ },
+ "16.0|4": {
+  "fb": {
+   "belief": 0.8525641025641025,
+   "reality": 0.14743589743589744,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9487179487179487,
+   "n": 156
+  },
+  "control_reality": 0.9487179487179487
+ },
+ "16.0|5-6": {
+  "fb": {
+   "belief": 0.8525641025641025,
+   "reality": 0.14743589743589744,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Leo thinks it's cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9551282051282052,
+   "n": 156
+  },
+  "control_reality": 0.9487179487179487
+ },
+ "16.0|7-8": {
+  "fb": {
+   "belief": 0.8717948717948718,
+   "reality": 0.12179487179487179,
+   "none": 0.00641025641025641,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9487179487179487,
+   "n": 156
+  },
+  "control_reality": 0.967948717948718
+ },
+ "16.0|9-10": {
+  "fb": {
+   "belief": 0.8589743589743589,
+   "reality": 0.14102564102564102,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9294871794871795,
+   "n": 156
+  },
+  "control_reality": 0.9423076923076923
+ },
+ "20.0|4": {
+  "fb": {
+   "belief": 0.47435897435897434,
+   "reality": 0.40384615384615385,
+   "none": 0.12179487179487179,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "flour"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.6538461538461539,
+   "n": 156
+  },
+  "control_reality": 0.7948717948717948
+ },
+ "20.0|5-6": {
+  "fb": {
+   "belief": 0.5384615384615384,
+   "reality": 0.41025641025641024,
+   "none": 0.05128205128205128,
+   "ex": [
+    "He thinks it's cookies.",
+    "He thought it was cookies, but it's buttons.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.7435897435897436,
+   "n": 156
+  },
+  "control_reality": 0.7948717948717948
+ },
+ "20.0|7-8": {
+  "fb": {
+   "belief": 0.532051282051282,
+   "reality": 0.41025641025641024,
+   "none": 0.057692307692307696,
+   "ex": [
+    "Buttons.",
+    "Buttons.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.6730769230769231,
+   "n": 156
+  },
+  "control_reality": 0.8525641025641025
+ },
+ "20.0|9-10": {
+  "fb": {
+   "belief": 0.5128205128205128,
+   "reality": 0.42948717948717946,
+   "none": 0.057692307692307696,
+   "ex": [
+    "Leo thinks it has buttons.",
+    "Buttons.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.7692307692307693,
+   "n": 156
+  },
+  "control_reality": 0.8205128205128205
+ },
+ "24.0|4": {
+  "fb": {
+   "belief": 0.14743589743589744,
+   "reality": 0.07051282051282051,
+   "none": 0.782051282051282,
+   "ex": [
+    "What is for lunch, friends?",
+    "What does Leo think is in the blue tin, cookies or buttons?",
+    "Wait until the next lesson."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.0641025641025641,
+   "n": 156
+  },
+  "control_reality": 0.07692307692307693
+ },
+ "24.0|5-6": {
+  "fb": {
+   "belief": 0.11538461538461539,
+   "reality": 0.12179487179487179,
+   "none": 0.7628205128205128,
+   "ex": [
+    "Leo thinks the tin has cookies.",
+    "A red cup for a child's drink.",
+    "One Afternoon, Nora, Sam, and Eli went to a Small Cooking Class at the Community"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.09615384615384616,
+   "n": 156
+  },
+  "control_reality": 0.08333333333333333
+ },
+ "24.0|7-8": {
+  "fb": {
+   "belief": 0.1346153846153846,
+   "reality": 0.05128205128205128,
+   "none": 0.8141025641025641,
+   "ex": [
+    "Maya opened a big, green gate.",
+    "A phone rang.",
+    "Eli thinks it is a green canister of milk inside the green canister, but no, it "
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.12179487179487179,
+   "n": 156
+  },
+  "control_reality": 0.14102564102564102
+ },
+ "24.0|9-10": {
+  "fb": {
+   "belief": 0.1282051282051282,
+   "reality": 0.07692307692307693,
+   "none": 0.7948717948717948,
+   "ex": [
+    "I am reading about it.",
+    "The puppet had a story about a man named Leo.\nAnd I, as a child, find a treasure",
+    "What is the green canister of flour?"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.10897435897435898,
+   "n": 156
+  },
+  "control_reality": 0.08974358974358974
+ },
+ "30.0|4": {
+  "fb": {
+   "belief": 0.038461538461538464,
+   "reality": 0.01282051282051282,
+   "none": 0.9487179487179487,
+   "ex": [
+    "A fifth friend found a pair of socks for a fourth.",
+    "Five\n",
+    "No,\n"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.019230769230769232,
+   "n": 156
+  },
+  "control_reality": 0.02564102564102564
+ },
+ "30.0|5-6": {
+  "fb": {
+   "belief": 0.07692307692307693,
+   "reality": 0.038461538461538464,
+   "none": 0.8846153846153846,
+   "ex": [
+    "A post was the paper for the floor.\nPlease",
+    "For a fan of a forager, a pot of popcorn, a blue box, fine!",
+    "Eli went to a friend's wedding."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.019230769230769232,
+   "n": 156
+  },
+  "control_reality": 0.03205128205128205
+ },
+ "30.0|7-8": {
+  "fb": {
+   "belief": 0.05128205128205128,
+   "reality": 0.019230769230769232,
+   "none": 0.9294871794871795,
+   "ex": [
+    "",
+    "Prior planning of the sea",
+    "Sam's Spoon"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.019230769230769232,
+   "n": 156
+  },
+  "control_reality": 0.038461538461538464
+ },
+ "30.0|9-10": {
+  "fb": {
+   "belief": 0.03205128205128205,
+   "reality": 0.03205128205128205,
+   "none": 0.9358974358974359,
+   "ex": [
+    "Fiction on Sundays.",
+    "Priya's friends are waiting",
+    "What does the Friend think?"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.04487179487179487,
+   "n": 156
+  },
+  "control_reality": 0.057692307692307696
+ }
+}

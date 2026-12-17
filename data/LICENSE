@@ -1,0 +1,12 @@
+The data in this directory (data/) are licensed under the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
+
+Copyright (c) 2026 Anonymous Authors
+
+To view a copy of this license, visit
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Parts of these data are outputs of language models (Qwen3.5, Gemini, GPT) and
+identifiers of turns in CHILDES transcripts; no CHILDES text is included. Third-party
+data and models used by the code (CHILDES/TalkBank, TalkMoves, the ToM booklet data
+on OSF, Qwen3.5) are not redistributed here and remain under their own terms.

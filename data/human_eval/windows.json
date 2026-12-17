@@ -1,0 +1,623 @@
+{
+ "kevtp2:CHI:136": {
+  "bin": "4",
+  "pseudo": [
+   "kevtp2:CHI:136#k0",
+   "kevtp2:CHI:136#k1",
+   "kevtp2:CHI:136#k2",
+   "kevtp2:CHI:136"
+  ]
+ },
+ "eddie:CHI:145": {
+  "bin": "4",
+  "pseudo": [
+   "eddie:CHI:145#k0",
+   "eddie:CHI:145#k1",
+   "eddie:CHI:145#k2",
+   "eddie:CHI:145"
+  ]
+ },
+ "davtp1:CHI:56": {
+  "bin": "4",
+  "pseudo": [
+   "davtp1:CHI:56#k0",
+   "davtp1:CHI:56#k1",
+   "davtp1:CHI:56#k2",
+   "davtp1:CHI:56"
+  ]
+ },
+ "pettp2:CHI:29": {
+  "bin": "4",
+  "pseudo": [
+   "pettp2:CHI:29#k0",
+   "pettp2:CHI:29#k1",
+   "pettp2:CHI:29#k2",
+   "pettp2:CHI:29"
+  ]
+ },
+ "alltp2:CHI:30": {
+  "bin": "4",
+  "pseudo": [
+   "alltp2:CHI:30#k0",
+   "alltp2:CHI:30#k1",
+   "alltp2:CHI:30#k2",
+   "alltp2:CHI:30"
+  ]
+ },
+ "joytp1:CHI:65": {
+  "bin": "4",
+  "pseudo": [
+   "joytp1:CHI:65#k0",
+   "joytp1:CHI:65#k1",
+   "joytp1:CHI:65#k2",
+   "joytp1:CHI:65"
+  ]
+ },
+ "monmt1:CHI:70": {
+  "bin": "4",
+  "pseudo": [
+   "monmt1:CHI:70#k0",
+   "monmt1:CHI:70#k1",
+   "monmt1:CHI:70#k2",
+   "monmt1:CHI:70"
+  ]
+ },
+ "emitp2:CHI:129": {
+  "bin": "4",
+  "pseudo": [
+   "emitp2:CHI:129#k0",
+   "emitp2:CHI:129#k1",
+   "emitp2:CHI:129#k2",
+   "emitp2:CHI:129"
+  ]
+ },
+ "leoeve:CHI:144": {
+  "bin": "4",
+  "pseudo": [
+   "leoeve:CHI:144#k0",
+   "leoeve:CHI:144#k1",
+   "leoeve:CHI:144#k2",
+   "leoeve:CHI:144"
+  ]
+ },
+ "roctp1:CHI:50": {
+  "bin": "4",
+  "pseudo": [
+   "roctp1:CHI:50#k0",
+   "roctp1:CHI:50#k1",
+   "roctp1:CHI:50#k2",
+   "roctp1:CHI:50"
+  ]
+ },
+ "george:CHI:231": {
+  "bin": "4",
+  "pseudo": [
+   "george:CHI:231#k0",
+   "george:CHI:231#k1",
+   "george:CHI:231#k2",
+   "george:CHI:231"
+  ]
+ },
+ "davtp2:CHI:26": {
+  "bin": "4",
+  "pseudo": [
+   "davtp2:CHI:26#k0",
+   "davtp2:CHI:26#k1",
+   "davtp2:CHI:26#k2",
+   "davtp2:CHI:26"
+  ]
+ },
+ "helen:CHI:353": {
+  "bin": "4",
+  "pseudo": [
+   "helen:CHI:353#k0",
+   "helen:CHI:353#k1",
+   "helen:CHI:353#k2",
+   "helen:CHI:353"
+  ]
+ },
+ "tritp2:CHI:7": {
+  "bin": "4",
+  "pseudo": [
+   "tritp2:CHI:7#k0",
+   "tritp2:CHI:7#k1",
+   "tritp2:CHI:7#k2",
+   "tritp2:CHI:7"
+  ]
+ },
+ "rostp2:CHI:57": {
+  "bin": "4",
+  "pseudo": [
+   "rostp2:CHI:57#k0",
+   "rostp2:CHI:57#k1",
+   "rostp2:CHI:57#k2",
+   "rostp2:CHI:57"
+  ]
+ },
+ "admtp2:CHI:48": {
+  "bin": "4",
+  "pseudo": [
+   "admtp2:CHI:48#k0",
+   "admtp2:CHI:48#k1",
+   "admtp2:CHI:48#k2",
+   "admtp2:CHI:48"
+  ]
+ },
+ "maymt2:CHI:270": {
+  "bin": "4",
+  "pseudo": [
+   "maymt2:CHI:270#k0",
+   "maymt2:CHI:270#k1",
+   "maymt2:CHI:270#k2",
+   "maymt2:CHI:270"
+  ]
+ },
+ "mary:CHI:49": {
+  "bin": "4",
+  "pseudo": [
+   "mary:CHI:49#k0",
+   "mary:CHI:49#k1",
+   "mary:CHI:49#k2",
+   "mary:CHI:49"
+  ]
+ },
+ "acetp2:CHI:14": {
+  "bin": "4",
+  "pseudo": [
+   "acetp2:CHI:14#k0",
+   "acetp2:CHI:14#k1",
+   "acetp2:CHI:14#k2",
+   "acetp2:CHI:14"
+  ]
+ },
+ "anntp1:CHI:39": {
+  "bin": "4",
+  "pseudo": [
+   "anntp1:CHI:39#k0",
+   "anntp1:CHI:39#k1",
+   "anntp1:CHI:39#k2",
+   "anntp1:CHI:39"
+  ]
+ },
+ "sustp1:CHI:135": {
+  "bin": "4",
+  "pseudo": [
+   "sustp1:CHI:135#k0",
+   "sustp1:CHI:135#k1",
+   "sustp1:CHI:135#k2",
+   "sustp1:CHI:135"
+  ]
+ },
+ "anatp2:CHI:69": {
+  "bin": "4",
+  "pseudo": [
+   "anatp2:CHI:69#k0",
+   "anatp2:CHI:69#k1",
+   "anatp2:CHI:69#k2",
+   "anatp2:CHI:69"
+  ]
+ },
+ "gusleo:CHI:95": {
+  "bin": "4",
+  "pseudo": [
+   "gusleo:CHI:95#k0",
+   "gusleo:CHI:95#k1",
+   "gusleo:CHI:95#k2",
+   "gusleo:CHI:95"
+  ]
+ },
+ "jebtp2:CHI:117": {
+  "bin": "4",
+  "pseudo": [
+   "jebtp2:CHI:117#k0",
+   "jebtp2:CHI:117#k1",
+   "jebtp2:CHI:117#k2",
+   "jebtp2:CHI:117"
+  ]
+ },
+ "kartp2:CHI:35": {
+  "bin": "4",
+  "pseudo": [
+   "kartp2:CHI:35#k0",
+   "kartp2:CHI:35#k1",
+   "kartp2:CHI:35#k2",
+   "kartp2:CHI:35"
+  ]
+ },
+ "cattp3:CHI:55": {
+  "bin": "5-6",
+  "pseudo": [
+   "cattp3:CHI:55#k0",
+   "cattp3:CHI:55#k1",
+   "cattp3:CHI:55#k2",
+   "cattp3:CHI:55"
+  ]
+ },
+ "cattp2:CHI:90": {
+  "bin": "5-6",
+  "pseudo": [
+   "cattp2:CHI:90#k0",
+   "cattp2:CHI:90#k1",
+   "cattp2:CHI:90#k2",
+   "cattp2:CHI:90"
+  ]
+ },
+ "norwilli:CHI:123": {
+  "bin": "5-6",
+  "pseudo": [
+   "norwilli:CHI:123#k0",
+   "norwilli:CHI:123#k1",
+   "norwilli:CHI:123#k2",
+   "norwilli:CHI:123"
+  ]
+ },
+ "shlet3:CHI:19": {
+  "bin": "5-6",
+  "pseudo": [
+   "shlet3:CHI:19#k0",
+   "shlet3:CHI:19#k1",
+   "shlet3:CHI:19#k2",
+   "shlet3:CHI:19"
+  ]
+ },
+ "devmt3:CHI:22": {
+  "bin": "5-6",
+  "pseudo": [
+   "devmt3:CHI:22#k0",
+   "devmt3:CHI:22#k1",
+   "devmt3:CHI:22#k2",
+   "devmt3:CHI:22"
+  ]
+ },
+ "zenmt2:CHI:41": {
+  "bin": "5-6",
+  "pseudo": [
+   "zenmt2:CHI:41#k0",
+   "zenmt2:CHI:41#k1",
+   "zenmt2:CHI:41#k2",
+   "zenmt2:CHI:41"
+  ]
+ },
+ "monmt2:CHI:41": {
+  "bin": "5-6",
+  "pseudo": [
+   "monmt2:CHI:41#k0",
+   "monmt2:CHI:41#k1",
+   "monmt2:CHI:41#k2",
+   "monmt2:CHI:41"
+  ]
+ },
+ "brtmt3:CHI:37": {
+  "bin": "5-6",
+  "pseudo": [
+   "brtmt3:CHI:37#k0",
+   "brtmt3:CHI:37#k1",
+   "brtmt3:CHI:37#k2",
+   "brtmt3:CHI:37"
+  ]
+ },
+ "roset3:CHI:55": {
+  "bin": "5-6",
+  "pseudo": [
+   "roset3:CHI:55#k0",
+   "roset3:CHI:55#k1",
+   "roset3:CHI:55#k2",
+   "roset3:CHI:55"
+  ]
+ },
+ "aimtp3:CHI:99": {
+  "bin": "5-6",
+  "pseudo": [
+   "aimtp3:CHI:99#k0",
+   "aimtp3:CHI:99#k1",
+   "aimtp3:CHI:99#k2",
+   "aimtp3:CHI:99"
+  ]
+ },
+ "trimt3:CHI:55": {
+  "bin": "5-6",
+  "pseudo": [
+   "trimt3:CHI:55#k0",
+   "trimt3:CHI:55#k1",
+   "trimt3:CHI:55#k2",
+   "trimt3:CHI:55"
+  ]
+ },
+ "dyad12:CHI:73": {
+  "bin": "5-6",
+  "pseudo": [
+   "dyad12:CHI:73#k0",
+   "dyad12:CHI:73#k1",
+   "dyad12:CHI:73#k2",
+   "dyad12:CHI:73"
+  ]
+ },
+ "bckir:CHI:239": {
+  "bin": "5-6",
+  "pseudo": [
+   "bckir:CHI:239#k0",
+   "bckir:CHI:239#k1",
+   "bckir:CHI:239#k2",
+   "bckir:CHI:239"
+  ]
+ },
+ "louise:CHI:231": {
+  "bin": "5-6",
+  "pseudo": [
+   "louise:CHI:231#k0",
+   "louise:CHI:231#k1",
+   "louise:CHI:231#k2",
+   "louise:CHI:231"
+  ]
+ },
+ "bill:CHI:182": {
+  "bin": "5-6",
+  "pseudo": [
+   "bill:CHI:182#k0",
+   "bill:CHI:182#k1",
+   "bill:CHI:182#k2",
+   "bill:CHI:182"
+  ]
+ },
+ "john:CHI:109": {
+  "bin": "5-6",
+  "pseudo": [
+   "john:CHI:109#k0",
+   "john:CHI:109#k1",
+   "john:CHI:109#k2",
+   "john:CHI:109"
+  ]
+ },
+ "todtp3:CHI:18": {
+  "bin": "5-6",
+  "pseudo": [
+   "todtp3:CHI:18#k0",
+   "todtp3:CHI:18#k1",
+   "todtp3:CHI:18#k2",
+   "todtp3:CHI:18"
+  ]
+ },
+ "pautp3:CHI:59": {
+  "bin": "5-6",
+  "pseudo": [
+   "pautp3:CHI:59#k0",
+   "pautp3:CHI:59#k1",
+   "pautp3:CHI:59#k2",
+   "pautp3:CHI:59"
+  ]
+ },
+ "ethet3:CHI:15": {
+  "bin": "5-6",
+  "pseudo": [
+   "ethet3:CHI:15#k0",
+   "ethet3:CHI:15#k1",
+   "ethet3:CHI:15#k2",
+   "ethet3:CHI:15"
+  ]
+ },
+ "zentp2:CHI:13": {
+  "bin": "5-6",
+  "pseudo": [
+   "zentp2:CHI:13#k0",
+   "zentp2:CHI:13#k1",
+   "zentp2:CHI:13#k2",
+   "zentp2:CHI:13"
+  ]
+ },
+ "tomtp3:CHI:174": {
+  "bin": "5-6",
+  "pseudo": [
+   "tomtp3:CHI:174#k0",
+   "tomtp3:CHI:174#k1",
+   "tomtp3:CHI:174#k2",
+   "tomtp3:CHI:174"
+  ]
+ },
+ "dyad10:CHI:20": {
+  "bin": "5-6",
+  "pseudo": [
+   "dyad10:CHI:20#k0",
+   "dyad10:CHI:20#k1",
+   "dyad10:CHI:20#k2",
+   "dyad10:CHI:20"
+  ]
+ },
+ "casmt3:CHI:59": {
+  "bin": "5-6",
+  "pseudo": [
+   "casmt3:CHI:59#k0",
+   "casmt3:CHI:59#k1",
+   "casmt3:CHI:59#k2",
+   "casmt3:CHI:59"
+  ]
+ },
+ "bckei:CHI:17": {
+  "bin": "5-6",
+  "pseudo": [
+   "bckei:CHI:17#k0",
+   "bckei:CHI:17#k1",
+   "bckei:CHI:17#k2",
+   "bckei:CHI:17"
+  ]
+ },
+ "dyad04:CHE:116": {
+  "bin": "5-6",
+  "pseudo": [
+   "dyad04:CHE:116#k0",
+   "dyad04:CHE:116#k1",
+   "dyad04:CHE:116#k2",
+   "dyad04:CHE:116"
+  ]
+ },
+ "dyad07:JOA:86": {
+  "bin": "7-8",
+  "pseudo": [
+   "dyad07:JOA:86#k0",
+   "dyad07:JOA:86#k1",
+   "dyad07:JOA:86#k2",
+   "dyad07:JOA:86"
+  ]
+ },
+ "monmt5:CHI:15": {
+  "bin": "7-8",
+  "pseudo": [
+   "monmt5:CHI:15#k0",
+   "monmt5:CHI:15#k1",
+   "monmt5:CHI:15#k2",
+   "monmt5:CHI:15"
+  ]
+ },
+ "bilisa:CHI:381": {
+  "bin": "7-8",
+  "pseudo": [
+   "bilisa:CHI:381#k0",
+   "bilisa:CHI:381#k1",
+   "bilisa:CHI:381#k2",
+   "bilisa:CHI:381"
+  ]
+ },
+ "bcsar:CHI:67": {
+  "bin": "7-8",
+  "pseudo": [
+   "bcsar:CHI:67#k0",
+   "bcsar:CHI:67#k1",
+   "bcsar:CHI:67#k2",
+   "bcsar:CHI:67"
+  ]
+ },
+ "hnkab:CHI:467": {
+  "bin": "7-8",
+  "pseudo": [
+   "hnkab:CHI:467#k0",
+   "hnkab:CHI:467#k1",
+   "hnkab:CHI:467#k2",
+   "hnkab:CHI:467"
+  ]
+ },
+ "maymt5:CHI:7": {
+  "bin": "7-8",
+  "pseudo": [
+   "maymt5:CHI:7#k0",
+   "maymt5:CHI:7#k1",
+   "maymt5:CHI:7#k2",
+   "maymt5:CHI:7"
+  ]
+ },
+ "biben:CHI:7": {
+  "bin": "7-8",
+  "pseudo": [
+   "biben:CHI:7#k0",
+   "biben:CHI:7#k1",
+   "biben:CHI:7#k2",
+   "biben:CHI:7"
+  ]
+ },
+ "bcemm:CHI:213": {
+  "bin": "7-8",
+  "pseudo": [
+   "bcemm:CHI:213#k0",
+   "bcemm:CHI:213#k1",
+   "bcemm:CHI:213#k2",
+   "bcemm:CHI:213"
+  ]
+ },
+ "hnster:CHI:308": {
+  "bin": "7-8",
+  "pseudo": [
+   "hnster:CHI:308#k0",
+   "hnster:CHI:308#k1",
+   "hnster:CHI:308#k2",
+   "hnster:CHI:308"
+  ]
+ },
+ "zenmt5:CHI:161": {
+  "bin": "7-8",
+  "pseudo": [
+   "zenmt5:CHI:161#k0",
+   "zenmt5:CHI:161#k1",
+   "zenmt5:CHI:161#k2",
+   "zenmt5:CHI:161"
+  ]
+ },
+ "jebmt5:CHI:53": {
+  "bin": "7-8",
+  "pseudo": [
+   "jebmt5:CHI:53#k0",
+   "jebmt5:CHI:53#k1",
+   "jebmt5:CHI:53#k2",
+   "jebmt5:CHI:53"
+  ]
+ },
+ "dyad09:JUL:96": {
+  "bin": "7-8",
+  "pseudo": [
+   "dyad09:JUL:96#k0",
+   "dyad09:JUL:96#k1",
+   "dyad09:JUL:96#k2",
+   "dyad09:JUL:96"
+  ]
+ },
+ "trimt5:CHI:191": {
+  "bin": "7-8",
+  "pseudo": [
+   "trimt5:CHI:191#k0",
+   "trimt5:CHI:191#k1",
+   "trimt5:CHI:191#k2",
+   "trimt5:CHI:191"
+  ]
+ },
+ "sarmt7:CHI:16": {
+  "bin": "9-10",
+  "pseudo": [
+   "sarmt7:CHI:16#k0",
+   "sarmt7:CHI:16#k1",
+   "sarmt7:CHI:16#k2",
+   "sarmt7:CHI:16"
+  ]
+ },
+ "zanmt7:CHI:17": {
+  "bin": "9-10",
+  "pseudo": [
+   "zanmt7:CHI:17#k0",
+   "zanmt7:CHI:17#k1",
+   "zanmt7:CHI:17#k2",
+   "zanmt7:CHI:17"
+  ]
+ },
+ "diamt7:CHI:161": {
+  "bin": "9-10",
+  "pseudo": [
+   "diamt7:CHI:161#k0",
+   "diamt7:CHI:161#k1",
+   "diamt7:CHI:161#k2",
+   "diamt7:CHI:161"
+  ]
+ },
+ "gremt7:CHI:27": {
+  "bin": "9-10",
+  "pseudo": [
+   "gremt7:CHI:27#k0",
+   "gremt7:CHI:27#k1",
+   "gremt7:CHI:27#k2",
+   "gremt7:CHI:27"
+  ]
+ },
+ "jesmt7:CHI:33": {
+  "bin": "9-10",
+  "pseudo": [
+   "jesmt7:CHI:33#k0",
+   "jesmt7:CHI:33#k1",
+   "jesmt7:CHI:33#k2",
+   "jesmt7:CHI:33"
+  ]
+ },
+ "trimt7:CHI:53": {
+  "bin": "9-10",
+  "pseudo": [
+   "trimt7:CHI:53#k0",
+   "trimt7:CHI:53#k1",
+   "trimt7:CHI:53#k2",
+   "trimt7:CHI:53"
+  ]
+ }
+}

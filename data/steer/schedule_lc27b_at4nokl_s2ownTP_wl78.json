@@ -1,0 +1,62 @@
+{
+ "layer": 24,
+ "total_miss": 0.136,
+ "schedule": {
+  "4": {
+   "alpha": 16.0,
+   "fb_pass": 0.532051282051282,
+   "fb_reality": 0.4166666666666667,
+   "tb_pass": 0.8974358974358975,
+   "control": 0.8910256410256411,
+   "target": 0.4348
+  },
+  "5-6": {
+   "alpha": 12.06,
+   "fb_pass": 0.5256410256410257,
+   "fb_reality": 0.4551282051282051,
+   "tb_pass": 0.9807692307692307,
+   "control": 0.9038461538461539,
+   "target": 0.6875,
+   "interpolated": {
+    "from": [
+     12.0,
+     0.6923076923076923
+    ],
+    "to": [
+     14.0,
+     0.5256410256410257
+    ]
+   }
+  },
+  "7-8": {
+   "alpha": 0.0,
+   "fb_pass": 0.9807692307692307,
+   "fb_reality": 0.00641025641025641,
+   "tb_pass": 0.9871794871794872,
+   "control": 0.9615384615384616,
+   "target": 1.0
+  },
+  "9-10": {
+   "alpha": 0.0,
+   "fb_pass": 0.9807692307692307,
+   "fb_reality": 0.019230769230769232,
+   "tb_pass": 0.9871794871794872,
+   "control": 0.9807692307692307,
+   "target": 1.0
+  }
+ },
+ "total_miss_note": "interpolated cells count 0 (linear assumption, never measured)",
+ "floors": {
+  "tb": 0.0,
+  "control": 0.45,
+  "none": 0.35
+ },
+ "targets": {
+  "4": 0.4348,
+  "5-6": 0.6875,
+  "7-8": 1.0,
+  "9-10": 1.0
+ },
+ "vectors": "reality_vectors_27b_at4nokl_s2own.pt",
+ "targets_file": "data/steer/targets_wl_78.json"
+}

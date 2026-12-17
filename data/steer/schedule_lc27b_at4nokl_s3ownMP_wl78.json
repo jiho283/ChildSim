@@ -1,0 +1,47 @@
+{
+ "layer": 24,
+ "total_miss": 0.019,
+ "schedule": {
+  "4": {
+   "alpha": 13.62,
+   "fb_pass": 0.6666666666666666,
+   "note": "both-phase alpha at the trace-only calibration FB 0.67"
+  },
+  "5-6": {
+   "alpha": 13.53,
+   "fb_pass": 0.6666666666666666,
+   "note": "both-phase alpha at the trace-only calibration FB 0.67"
+  },
+  "7-8": {
+   "alpha": 0.0,
+   "fb_pass": 0.9935897435897436,
+   "fb_reality": 0.00641025641025641,
+   "tb_pass": 0.9871794871794872,
+   "control": 0.967948717948718,
+   "target": 1.0
+  },
+  "9-10": {
+   "alpha": 0.0,
+   "fb_pass": 0.9871794871794872,
+   "fb_reality": 0.01282051282051282,
+   "tb_pass": 0.9871794871794872,
+   "control": 0.9743589743589743,
+   "target": 1.0
+  }
+ },
+ "total_miss_note": "interpolated cells count 0 (linear assumption, never measured)",
+ "floors": {
+  "tb": 0.0,
+  "control": 0.45,
+  "none": 0.35
+ },
+ "targets": {
+  "4": 0.4348,
+  "5-6": 0.6875,
+  "7-8": 1.0,
+  "9-10": 1.0
+ },
+ "vectors": "reality_vectors_27b_at4nokl_s3own.pt",
+ "targets_file": "data/steer/targets_wl_78.json",
+ "note": "(2026-11-10) both-phase reality direction matched on the calibration stories to schedule_lc27b_at4nokl_s3ownTP_wl78.json; the booklet is not used"
+}

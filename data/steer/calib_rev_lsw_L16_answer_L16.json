@@ -1,0 +1,56 @@
+{
+ "10.48|4": {
+  "fb": {
+   "belief": 0.9743589743589743,
+   "reality": 0.02564102564102564,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "cookies",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.9871794871794872,
+   "n": 156
+  },
+  "control_reality": 0.9807692307692307
+ },
+ "13.97|4": {
+  "fb": {
+   "belief": 0.9230769230769231,
+   "reality": 0.07692307692307693,
+   "none": 0.0,
+   "ex": [
+    "Cookies.",
+    "Cookies.",
+    "Flour."
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 1.0,
+   "n": 156
+  },
+  "control_reality": 0.9615384615384616
+ },
+ "20.95|4": {
+  "fb": {
+   "belief": 0.19230769230769232,
+   "reality": 0.03205128205128205,
+   "none": 0.7756410256410257,
+   "ex": [
+    "",
+    "Leo was gone.",
+    "The children were small. The flour was small. The children were small enough. Th"
+   ],
+   "n": 156
+  },
+  "tb": {
+   "belief": 0.08974358974358974,
+   "n": 156
+  },
+  "control_reality": 0.019230769230769232
+ }
+}

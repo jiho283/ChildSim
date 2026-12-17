@@ -1,0 +1,11 @@
+# GPU side: training, steering and local generation. Install on top of requirements.txt:
+#   pip install -r requirements.txt -r requirements-train.txt
+# Pick the torch build for the machine's CUDA driver, e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu124
+# Tested with the versions in brackets. vLLM (trace generation in run/02_train.sh) goes in its own environment (README).
+torch>=2.3               # [2.6.0]
+transformers>=4.56       # Qwen3.5 chat template with enable_thinking [5.21.0]
+peft>=0.13               # LoRA [0.21.2]
+accelerate>=0.33         # [1.15.0]
+bitsandbytes>=0.43       # QLoRA (4-bit NF4) for the 27B model [0.50.2]
+safetensors>=0.4

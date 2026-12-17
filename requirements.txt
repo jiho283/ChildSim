@@ -1,0 +1,12 @@
+# Data, norms, scoring, tables and the API systems (CPU).
+# Tested with Python 3.11 and the versions in brackets.
+pylangacq>=0.19          # CHAT transcripts [0.23.0]
+spacy>=3.7               # [3.8]; then: python -m spacy download en_core_web_sm
+numpy>=1.24
+scipy>=1.10
+scikit-learn>=1.0        # scripts/paper/contamination_audit.py
+openpyxl>=3.0            # the ToM booklet's per-child data (xlsx)
+matplotlib>=3.5          # figures
+google-genai>=1.0        # Gemini: judge, generated ToM data, Gemini systems [2.33]
+openai>=2.0              # GPT systems, calibration-story writer [3.41]
+anthropic>=0.69          # Claude as an LLM judge of the human-evaluation items [2.3]
