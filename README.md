@@ -7,6 +7,8 @@ story from the Saxe booklet, as in the paper.*
 
 Code and released data for the paper **"ChildSim: Steer the Thought, Keep the Talk for a Simulated Child"** (under review).
 
+**Jiho Kim, Edward Choi** · KAIST · {jiho.kim, edwardchoi}@kaist.ac.kr
+
 A simulated child has to fail at the right rate for its age (theory of mind, ToM) while talking like a child of that
 age. The child-style model is Qwen3.5-27B fine-tuned on CHILDES conversations plus ToM story episodes (it talks like a
 child and keeps adult ToM); its ToM is then lowered per age by steering only the reasoning trace along a "reality"
